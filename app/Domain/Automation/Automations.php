@@ -4,12 +4,15 @@ namespace App\Domain\Automation;
 
 use App\Domain\Backlink\BacklinkDiscovery;
 use App\Domain\Backlink\BrandMentions;
+use App\Domain\Backlink\LinkMonitor;
 use App\Domain\Backlink\ListingKit;
+use App\Domain\Backlink\OutreachPolicy;
 use App\Domain\Content\PublishChecker;
 use App\Domain\Content\Recommender;
 use App\Domain\Crawl\CrawlService;
 use App\Domain\Keyword\KeywordResearchService;
 use App\Jobs\RunAutomation;
+use App\Models\OutreachDraft;
 use App\Models\Website;
 use App\Notifications\StaleDraftsReminder;
 use App\Notifications\WeeklyDigest;
@@ -18,6 +21,7 @@ use App\Support\Notifier;
 use App\Support\Security\HostGuard;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /** The concrete tasks behind each automation (guide section 18, plus autopilot). */
 class Automations
@@ -31,10 +35,14 @@ class Automations
         private readonly ListingKit $listings,
         private readonly PublishChecker $published,
         private readonly Recommender $recommender,
+        private readonly LinkMonitor $monitor,
     ) {}
 
     public function execute(Website $website, string $key, string $trigger = 'schedule')
     {
+        if ($website->fresh()->automationStopped()) {
+            return null; // global stop: nothing starts, not even queued or manual runs
+        }
         if ($trigger === 'schedule' && $this->runner->paused($website, $key)) {
             return null;
         }
@@ -47,6 +55,8 @@ class Automations
             'brand_mentions' => $this->mentions->find($w),
             'listing_check' => $this->listings->verifyAll($w),
             'published_check' => $this->published->recheckAll($w),
+            'link_monitor' => $this->monitor->run($w),
+            'outreach_follow_up' => $this->followUps($w),
             'recommendations' => $this->recommender->generate($w),
             'critical_issue_recheck' => $this->recheckCritical($w),
             'weekly_digest' => $this->digest($w),
@@ -101,6 +111,28 @@ class Automations
         if ($jobs) {
             Bus::chain($jobs)->onQueue('low')->dispatch();
         }
+    }
+
+    /** Draft (never send) one polite follow-up for messages unanswered for a week. */
+    private function followUps(Website $w): array
+    {
+        $drafted = 0;
+        $sent = OutreachDraft::forWebsite($w)->where('is_follow_up', false)
+            ->whereBetween('sent_at', [now()->subDays(30), now()->subDays(OutreachPolicy::FOLLOW_UP_DAYS)])
+            ->whereHas('prospect', fn ($q) => $q->where('status', 'contacted'))->with('prospect')->orderBy('sent_at')->get();
+        foreach ($sent as $message) {
+            $p = $message->prospect;
+            if ($drafted >= 5 || $p->outreachDrafts()->where('is_follow_up', true)->exists() || OutreachPolicy::blockReason($p)) {
+                continue;
+            }
+            $p->outreachDrafts()->create([
+                'website_id' => $w->id, 'is_follow_up' => true, 'status' => 'draft', 'subject' => Str::limit('Re: '.$message->subject, 250, ''),
+                'body' => "Hi again,\n\nJust following up once on my note about \"{$p->page_title}\". If {$w->name} isn't a fit, no problem at all, and I won't write again.\n\nBest regards,\n[Your name]",
+            ]);
+            $drafted++;
+        }
+
+        return ['follow_ups_drafted' => $drafted];
     }
 
     private function recheckCritical(Website $w): array

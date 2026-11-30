@@ -4,6 +4,7 @@ namespace App\Domain\Backlink;
 
 use App\Domain\Keyword\SiteProfile;
 use App\Jobs\DraftOutreach;
+use App\Models\Backlink;
 use App\Models\Website;
 use App\Providers\Search\SearchProviderFactory;
 use App\Support\ActivityLogger;
@@ -83,10 +84,7 @@ class BrandMentions
             if ($link) {
                 $linked++;
                 $prospect->update(['status' => 'placed']);
-                $website->backlinks()->updateOrCreate(
-                    ['source_url' => $prospect->source_url, 'target_url' => $website->base_url],
-                    ['source_domain' => $prospect->source_domain, 'first_seen_at' => now(), 'last_seen_at' => now(), 'status' => 'active', 'provider' => 'autopilot']
-                );
+                Backlink::recordSeen($website, $prospect->source_url, $website->base_url, ['provider' => 'autopilot']);
             } else {
                 $mentions++;
                 if (! $prospect->outreachDrafts()->exists()) {

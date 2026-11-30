@@ -154,6 +154,22 @@ class Website extends Model
         return $this->hasMany(Recommendation::class);
     }
 
+    public function suppressions(): HasMany
+    {
+        return $this->hasMany(DomainSuppression::class);
+    }
+
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(Submission::class);
+    }
+
+    /** Global stop: nothing may start a crawl, search, AI outreach or publishing action. */
+    public function automationStopped(): bool
+    {
+        return (bool) $this->setting('automation_stopped');
+    }
+
     public function listings(): HasMany
     {
         return $this->hasMany(ListingSubmission::class);

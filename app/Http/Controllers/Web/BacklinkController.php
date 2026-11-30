@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Domain\Backlink\BacklinkService;
+use App\Domain\Backlink\OutreachPolicy;
 use App\Domain\Content\ContentService;
 use App\Http\Controllers\Controller;
 use App\Jobs\RunAutomation;
@@ -120,6 +121,9 @@ class BacklinkController extends Controller
             'status' => ['sometimes', Rule::in(['draft', 'approved', 'sent', 'discarded'])],
         ]);
         if (($data['status'] ?? null) === 'approved') {
+            if ($reason = OutreachPolicy::blockReason($outreach->prospect)) {
+                return back()->with('error', $reason);
+            }
             $data['approved_at'] = now();
         }
         if (($data['status'] ?? null) === 'sent') {

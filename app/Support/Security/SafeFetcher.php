@@ -15,11 +15,14 @@ final class SafeFetcher
     public const MAX_BYTES = 2 * 1024 * 1024;
 
     /** @return array{status: ?int, final_url: string, html: ?string, error: ?string} */
-    public static function get(string $url, int $maxRedirects = 3): array
+    public static function get(string $url, int $maxRedirects = 3, bool $respectRobots = true): array
     {
         for ($hop = 0; $hop <= $maxRedirects; $hop++) {
             if (! HostGuard::isAllowedUrl($url, resolve: ! app()->runningUnitTests())) {
                 return ['status' => null, 'final_url' => $url, 'html' => null, 'body' => null, 'error' => 'Blocked: not a public website'];
+            }
+            if ($respectRobots && ! Robots::allows($url)) {
+                return ['status' => null, 'final_url' => $url, 'html' => null, 'body' => null, 'error' => 'robots.txt asks automated visitors not to open this page'];
             }
             try {
                 $response = Http::timeout(15)->connectTimeout(8)

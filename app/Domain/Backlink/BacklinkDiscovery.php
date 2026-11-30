@@ -4,6 +4,7 @@ namespace App\Domain\Backlink;
 
 use App\Jobs\DraftOutreach;
 use App\Jobs\RunAutomation;
+use App\Models\Backlink;
 use App\Models\Keyword;
 use App\Models\Website;
 use App\Providers\Search\SearchProviderFactory;
@@ -150,11 +151,8 @@ class BacklinkDiscovery
             if ($f['links_to_us']) {
                 $alreadyLinking++;
                 $prospect->update(['status' => 'placed']);
-                $website->backlinks()->updateOrCreate(
-                    ['source_url' => $prospect->source_url, 'target_url' => $f['links_to_us']],
-                    ['source_domain' => $prospect->source_domain, 'anchor_text' => $f['our_anchor'], 'rel_attributes' => $f['our_rel'],
-                        'first_seen_at' => now(), 'last_seen_at' => now(), 'status' => 'active', 'provider' => 'autopilot']
-                );
+                Backlink::recordSeen($website, $prospect->source_url, $f['links_to_us'],
+                    ['anchor_text' => $f['our_anchor'], 'rel_attributes' => $f['our_rel'], 'provider' => 'autopilot']);
             }
         }
 
@@ -328,7 +326,8 @@ class BacklinkDiscovery
         $limit = (int) config('seo.autopilot.auto_outreach');
         $prospects = $website->backlinkProspects()->where('status', 'discovered')->where('score', '>=', 35)
             ->whereDoesntHave('outreachDrafts')->orderByDesc('score')->limit($limit)->get()
-            ->reject(fn ($p) => in_array('competitor_owned', $p->risk_flags_json ?? [], true));
+            ->reject(fn ($p) => in_array('competitor_owned', $p->risk_flags_json ?? [], true) || OutreachPolicy::blockReason($p))
+            ->unique('source_domain');
         foreach ($prospects as $p) {
             DraftOutreach::dispatch($p->id); // written in the background; appears in Backlinks when ready
         }

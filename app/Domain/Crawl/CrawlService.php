@@ -12,6 +12,9 @@ class CrawlService
 {
     public function queue(Website $website, string $trigger = 'manual'): CrawlRun
     {
+        if ($website->automationStopped()) {
+            throw ValidationException::withMessages(['crawl' => 'Everything is stopped. Resume automation first.']);
+        }
         if (! $website->crawl_enabled) {
             throw ValidationException::withMessages(['crawl' => 'Crawling is disabled for this website.']);
         }

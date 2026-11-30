@@ -54,6 +54,9 @@ class BacklinkService
         if (! HostGuard::isAllowedUrl($url, resolve: false)) {
             return null; // private hosts, odd schemes
         }
+        if (OutreachPolicy::suppressed($website, Url::host($url))) {
+            return null; // do-not-contact list
+        }
 
         $scored = $this->scorer->score($data);
         $prospect = BacklinkProspect::firstOrNew(['website_id' => $website->id, 'source_url_hash' => Url::hash($url)]);
@@ -84,8 +87,8 @@ class BacklinkService
 
     public function outreachDraft(BacklinkProspect $prospect): OutreachDraft
     {
-        if ($prospect->status === 'rejected') {
-            throw ValidationException::withMessages(['prospect' => 'Rejected prospects cannot be contacted.']);
+        if ($reason = OutreachPolicy::blockReason($prospect)) {
+            throw ValidationException::withMessages(['prospect' => $reason]);
         }
         $result = $this->ai->run($prospect->website, 'outreach_email', [
             'prospect_title' => $prospect->page_title,

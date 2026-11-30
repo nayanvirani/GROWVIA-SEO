@@ -119,7 +119,7 @@ class AuditEngine
 
     private function aiSearchRule(Website $website, WebsitePage $root): void
     {
-        $res = SafeFetcher::get(rtrim($website->base_url, '/').'/robots.txt');
+        $res = SafeFetcher::get(rtrim($website->base_url, '/').'/robots.txt', respectRobots: false);
         $text = $res['status'] === 200 ? $res['body'] : null;
         if (! $text) {
             return;

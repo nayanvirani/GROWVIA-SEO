@@ -15,7 +15,9 @@ import {
     Link2,
     Plug,
     Plus,
+    Radar,
     Search,
+    Send,
     Settings2,
     Users,
     Workflow,
@@ -39,6 +41,8 @@ const siteNav = computed(() => {
         { title: 'Image Studio', url: route('images.index', w.id), icon: Image },
         { title: 'Backlinks', url: route('backlinks.index', w.id), icon: Link2 },
         { title: 'Get listed', url: route('listings.index', w.id), icon: BadgeCheck },
+        { title: 'Link tracker', url: route('links.index', w.id), icon: Radar },
+        { title: 'Publishing', url: route('publishing.index', w.id), icon: Send },
         { title: 'Automation', url: route('automation.index', w.id), icon: Workflow },
         { title: 'Website Settings', url: route('websites.settings', w.id), icon: Settings2 },
     ];

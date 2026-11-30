@@ -4,6 +4,7 @@ namespace App\Domain\Backlink;
 
 use App\Domain\AI\AiService;
 use App\Domain\Keyword\SiteProfile;
+use App\Models\Backlink;
 use App\Models\ListingSubmission;
 use App\Models\Website;
 use App\Models\WebsitePage;
@@ -106,7 +107,8 @@ class ListingKit
         $website = $row->website;
         $res = SafeFetcher::get($row->listing_url);
         $linked = false;
-        if ($res['html']) {
+        $loaded = $res['html'] && $res['status'] === 200; // a 403/404 page says nothing about the link
+        if ($loaded) {
             foreach ($this->hrefs($res['html']) as $href) {
                 if (rescue(fn () => Url::host($href), null, false) === $website->normalized_host) {
                     $linked = $href;
@@ -117,12 +119,14 @@ class ListingKit
 
         if ($linked) {
             $row->update(['status' => 'live', 'checked_at' => now(), 'check_result' => 'Listing is live and links to your website.']);
-            $website->backlinks()->updateOrCreate(
-                ['source_url' => Url::normalize($res['final_url']), 'target_url' => Url::normalize($linked)],
-                ['source_domain' => Url::host($res['final_url']), 'first_seen_at' => now(), 'last_seen_at' => now(), 'status' => 'active', 'provider' => 'listing']
-            );
+            Backlink::recordSeen($website, Url::normalize($res['final_url']), Url::normalize($linked), ['provider' => 'listing']);
         } else {
-            $row->update(['checked_at' => now(), 'check_result' => $res['html']
+            // Marked live by hand but never seen linking: say so instead of showing it as live.
+            $known = $website->backlinks()->where('provider', 'listing')->where('source_url', Url::normalize($row->listing_url))->exists();
+            if ($loaded && $row->status === 'live' && ! $known) {
+                $row->status = 'submitted';
+            }
+            $row->update(['checked_at' => now(), 'check_result' => $loaded
                 ? 'The page loads but no link to your website was found yet. Listings are sometimes reviewed before they go live.'
                 : 'This site blocks automatic checks ('.($res['error'] ?? 'HTTP '.$res['status']).'). Open your listing and mark it live yourself.']);
         }

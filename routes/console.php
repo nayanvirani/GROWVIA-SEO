@@ -22,6 +22,8 @@ $forEachWebsite = function (string $key, ?callable $filter = null) {
 Schedule::call($forEachWebsite('autopilot', fn (Website $w) => $w->setting('autopilot')
     && $w->setting('crawl_frequency') !== 'manual'))->weeklyOn(1, '02:00')->name('autopilot-weekly')->withoutOverlapping();
 Schedule::call($forEachWebsite('critical_issue_recheck'))->dailyAt('03:00')->name('critical-issue-recheck')->withoutOverlapping();
+Schedule::call($forEachWebsite('link_monitor'))->dailyAt('04:30')->name('link-monitor')->withoutOverlapping();
+Schedule::call($forEachWebsite('outreach_follow_up'))->dailyAt('05:00')->name('outreach-follow-up')->withoutOverlapping();
 Schedule::call($forEachWebsite('weekly_digest'))->weeklyOn(1, '08:00')->name('weekly-digest')->withoutOverlapping();
 Schedule::call($forEachWebsite('stale_draft_reminder'))->weeklyOn(1, '08:30')->name('stale-draft-reminder')->withoutOverlapping();
 

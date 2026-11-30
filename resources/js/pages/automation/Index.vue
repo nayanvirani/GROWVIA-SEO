@@ -6,18 +6,21 @@ import SeoLayout from '@/layouts/SeoLayout.vue';
 import { datetime, label } from '@/lib/format';
 import type { SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/vue3';
-import { Pause, Play, PlayCircle } from 'lucide-vue-next';
+import { OctagonX, Pause, Play, PlayCircle } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 
 defineProps<{
+    stopped: boolean;
     automations: { key: string; label: string; schedule: string; help: string; paused: boolean; last_run: string | null }[];
     runs: any[];
     usage: { provider: string; operation: string; requests: number; units: number; cost: number }[];
 }>();
 const page = usePage<SharedData>();
 const w = computed(() => page.props.currentWebsite!);
+const canWork = computed(() => ['owner', 'admin', 'editor'].includes(page.props.workspace?.role ?? ''));
 const run = (key: string) => router.post(route('automation.run', [w.value.id, key]), {}, { preserveScroll: true });
 const toggle = (key: string) => router.post(route('automation.toggle', [w.value.id, key]), {}, { preserveScroll: true });
+const setStopped = (stopped: boolean) => router.post(route('automation.stop', w.value.id), { stopped }, { preserveScroll: true });
 const open = ref<string | null>(null);
 </script>
 
@@ -26,6 +29,23 @@ const open = ref<string | null>(null);
         title="Automation center"
         description="Everything the app does on its own. Runs need composer dev (or the background services) to be running."
     >
+        <div
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm"
+            :class="stopped ? 'border-red-300 bg-red-50 text-red-900' : ''"
+        >
+            <p>
+                <b>{{ stopped ? 'Everything is stopped.' : 'Automation is on.' }}</b>
+                {{
+                    stopped
+                        ? ' No automations, crawls or publishing will start.'
+                        : ' Stop blocks new automations, crawls, automatic outreach drafts and publishing at once.'
+                }}
+            </p>
+            <Button v-if="canWork" size="sm" :variant="stopped ? 'default' : 'destructive'" @click="setStopped(!stopped)"
+                ><component :is="stopped ? Play : OctagonX" /> {{ stopped ? 'Resume' : 'Stop everything' }}</Button
+            >
+        </div>
+
         <Panel title="Scheduled automations">
             <table class="w-full text-sm">
                 <thead class="text-left text-xs text-muted-foreground">

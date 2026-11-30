@@ -33,6 +33,11 @@ class StartCrawl implements ShouldQueue
             return;
         }
         $website = $run->website;
+        if ($website->automationStopped()) {
+            $run->update(['status' => 'failed', 'completed_at' => now(), 'error_summary' => ['message' => 'Everything is stopped.']]);
+
+            return;
+        }
 
         $crawlId = $crawler->start([
             'website_id' => $website->id,

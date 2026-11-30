@@ -70,7 +70,7 @@ class BrowserCheck extends Command
             route('websites.show', $w), route('recommendations.index', $w), route('audit.index', $w), route('audit.pages', $w),
             $page ? route('audit.page', [$w, $page]) : null, route('keywords.index', $w), route('content.index', $w),
             $draft ? route('content.drafts.edit', [$w, $draft]) : null, route('images.index', $w), route('backlinks.index', $w),
-            route('listings.index', $w), route('automation.index', $w), route('websites.settings', $w),
+            route('listings.index', $w), route('links.index', $w), route('publishing.index', $w), route('automation.index', $w), route('websites.settings', $w),
             route('team.index'), route('providers.index'), route('notifications.index'), route('profile.edit'),
         ]));
     }

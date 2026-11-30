@@ -103,6 +103,17 @@ per workspace and never sent to the browser. The page loads each provider's live
 3. Search for "best <topic>" lists and resource pages, open them, detect competitors (apps several lists
    link to), find pages that already link to you, score opportunities and draft outreach for you to send.
 
+### Links, outreach rules and publishing
+
+- **Link tracker** (`LinkMonitor`): each backlink is checked weekly and every check is stored. A link is lost only after two
+  misses at least 20 hours apart; blocked or broken pages change nothing. Pages of contacted sites are checked for new links.
+- **Outreach rules** (`OutreachPolicy`): do-not-contact list, one conversation per domain in 60 days, one follow-up drafted after
+  7 days. Messages are never sent by the app.
+- **Publishing** (`app/Domain/Publishing`): approved articles go to the owner's own WordPress or DEV account through the official
+  API, as drafts, at most once per platform. An uncertain result waits for the owner instead of retrying.
+- **Stop everything** (Automation page) blocks automations, crawls, automatic outreach drafts and publishing.
+- Third-party page checks follow robots.txt. The app does not post on other people's websites.
+
 ## Scheduled automations
 
 | Automation | Schedule |

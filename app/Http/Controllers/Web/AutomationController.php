@@ -19,6 +19,7 @@ class AutomationController extends Controller
         $last = $website->automationRuns()->selectRaw('automation_key, MAX(started_at) last')->groupBy('automation_key')->pluck('last', 'automation_key');
 
         return Inertia::render('automation/Index', [
+            'stopped' => $website->automationStopped(),
             'automations' => collect(AutomationRunner::AUTOMATIONS)->map(fn ($a, $key) => $a + [
                 'key' => $key, 'paused' => in_array($key, $paused, true), 'last_run' => $last[$key] ?? null,
             ])->values(),

@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Domain\Backlink\BacklinkService;
+use App\Domain\Backlink\OutreachPolicy;
 use App\Models\BacklinkProspect;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -35,7 +36,7 @@ class DraftOutreach implements ShouldBeUnique, ShouldQueue
     public function handle(BacklinkService $backlinks): void
     {
         $prospect = BacklinkProspect::find($this->prospectId);
-        if ($prospect && $prospect->status !== 'rejected' && ! $prospect->outreachDrafts()->exists()) {
+        if ($prospect && ! $prospect->website->automationStopped() && ! OutreachPolicy::blockReason($prospect) && ! $prospect->outreachDrafts()->exists()) {
             $backlinks->outreachDraft($prospect);
         }
     }

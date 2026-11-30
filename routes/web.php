@@ -84,6 +84,18 @@ Route::middleware(['auth'])->group(function () {
         Route::post('prospects/{prospect}/outreach', [Web\BacklinkController::class, 'outreach'])->middleware('throttle:ai')->name('backlinks.outreach.store');
         Route::patch('outreach/{outreach}', [Web\BacklinkController::class, 'updateOutreach'])->name('backlinks.outreach.update');
 
+        Route::get('links', [Web\LinkController::class, 'index'])->name('links.index');
+        Route::post('links/check', [Web\LinkController::class, 'monitor'])->name('links.monitor');
+        Route::get('links/export', [Web\LinkController::class, 'export'])->name('links.export');
+        Route::post('links/{backlink}/recheck', [Web\LinkController::class, 'recheck'])->middleware('throttle:ai')->name('links.recheck');
+        Route::post('suppressions', [Web\LinkController::class, 'suppress'])->name('suppressions.store');
+        Route::delete('suppressions/{suppression}', [Web\LinkController::class, 'unsuppress'])->name('suppressions.destroy');
+        Route::get('publishing', [Web\LinkController::class, 'publishing'])->name('publishing.index');
+        Route::put('publishing/{platform}', [Web\LinkController::class, 'connect'])->middleware('throttle:ai')->name('publishing.connect');
+        Route::delete('publishing/{platform}', [Web\LinkController::class, 'disconnect'])->name('publishing.disconnect');
+        Route::post('content/drafts/{draft}/submit', [Web\LinkController::class, 'submit'])->name('publishing.submit');
+        Route::post('submissions/{submission}/not-sent', [Web\LinkController::class, 'confirmNotSent'])->name('publishing.not-sent');
+        Route::post('automation-stop', [Web\LinkController::class, 'stop'])->name('automation.stop');
         Route::get('recommendations', [Web\RecommendationController::class, 'index'])->name('recommendations.index');
         Route::post('recommendations/refresh', [Web\RecommendationController::class, 'refresh'])->name('recommendations.refresh');
         Route::patch('recommendations/{recommendation}', [Web\RecommendationController::class, 'update'])->name('recommendations.update');
