@@ -31,7 +31,7 @@ const props = defineProps<{
             last_runs: { id: string; automation_key: string; status: string; started_at: string; error_message: string | null }[];
         };
         recent_activity: { id: string; action: string; created_at: string; user: { name: string } | null }[];
-        todo: { text: string; why: string; route: string; priority: string }[];
+        todo: { text: string; why: string; route: string; priority: string; id: string | null }[];
     };
 }>();
 
@@ -41,7 +41,8 @@ const crawl = computed(() => props.overview.latest_crawl);
 const canWork = computed(() => ['owner', 'admin', 'editor'].includes(page.props.workspace?.role ?? ''));
 
 const runAutopilot = () => router.post(route('automation.run', [website.value.id, 'autopilot']), {}, { preserveScroll: true });
-const todoHref = (r: string) => (r === 'providers.index' ? route(r) : route(r, website.value.id));
+const todoHref = (r: string, id: string | null) =>
+    r === 'providers.index' ? route(r) : id ? route(r, [website.value.id, id]) : route(r, website.value.id);
 
 let timer: number | undefined;
 onMounted(() => (timer = window.setInterval(() => props.overview.autopilot.running && router.reload({ only: ['overview'] }), 6000)));
@@ -74,7 +75,7 @@ onBeforeUnmount(() => clearInterval(timer));
                         >{{ i + 1 }}</span
                     >
                     <div class="min-w-0 flex-1">
-                        <Link :href="todoHref(t.route)" class="inline-flex items-center gap-1 text-sm font-medium hover:underline"
+                        <Link :href="todoHref(t.route, t.id)" class="inline-flex items-center gap-1 text-sm font-medium hover:underline"
                             >{{ t.text }} <ArrowRight class="h-3.5 w-3.5"
                         /></Link>
                         <p class="text-xs text-muted-foreground">{{ t.why }}</p>
@@ -123,7 +124,7 @@ onBeforeUnmount(() => clearInterval(timer));
             <Panel title="Autopilot">
                 <p class="text-sm">
                     <Badge :value="overview.autopilot.enabled ? 'connected' : 'partial'" />
-                    {{ overview.autopilot.enabled ? 'On — runs every Monday' : 'Off' }}
+                    {{ overview.autopilot.enabled ? 'On — runs whenever it is due and this computer is on' : 'Off' }}
                 </p>
                 <p class="mt-2 text-sm">
                     AI writer: <Badge :value="overview.autopilot.ai_real ? 'connected' : 'partial'" />

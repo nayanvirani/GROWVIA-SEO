@@ -208,7 +208,8 @@ const typeLabel: Record<string, string> = {
                         <div class="grid content-start gap-3">
                             <div v-for="o in p.outreach_drafts" :key="o.id" class="grid gap-2 rounded border bg-background p-2">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs text-muted-foreground">Message to send yourself (edit the [brackets])</span
+                                    <span class="text-xs text-muted-foreground"
+                                        >{{ o.is_follow_up ? 'Follow-up: no reply yet. ' : '' }}Message to send yourself (edit the [brackets])</span
                                     ><Badge :value="o.status" />
                                 </div>
                                 <Input

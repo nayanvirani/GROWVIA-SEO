@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Domain\Automation\Automations;
+use App\Domain\Automation\DueAutomations;
 use App\Models\Website;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -21,9 +22,12 @@ class RunAutomation implements ShouldQueue
         $this->onQueue('low');
     }
 
-    public function handle(Automations $automations): void
+    public function handle(Automations $automations, DueAutomations $due): void
     {
         if ($website = Website::find($this->websiteId)) {
+            if ($this->trigger === 'schedule' && ! $due->isDue($website, $this->key)) {
+                return; // already ran while this job waited in the queue
+            }
             $automations->execute($website, $this->key, $this->trigger);
         }
     }

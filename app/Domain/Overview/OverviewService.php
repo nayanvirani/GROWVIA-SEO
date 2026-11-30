@@ -5,6 +5,7 @@ namespace App\Domain\Overview;
 use App\Domain\Audit\AuditRules;
 use App\Domain\Settings\ProviderSettings;
 use App\Models\ActivityLog;
+use App\Models\OutreachDraft;
 use App\Models\Website;
 use App\Providers\AI\AiProviderFactory;
 use App\Support\Enums\ContentStatus;
@@ -74,12 +75,15 @@ class OverviewService
     private function todo(Website $w, $latest): array
     {
         $t = [];
-        $add = function (string $text, string $why, string $route, string $priority = 'medium') use (&$t) {
-            $t[] = compact('text', 'why', 'route', 'priority');
+        $add = function (string $text, string $why, string $route, string $priority = 'medium', ?string $id = null) use (&$t) {
+            $t[] = compact('text', 'why', 'route', 'priority', 'id');
         };
 
         if (! $w->ownership_confirmed) {
             $add('Confirm you own this website', 'The app only crawls websites you are allowed to analyse.', 'websites.settings', 'high');
+        }
+        if ($w->automationStopped()) {
+            $add('Automation is stopped', 'You pressed "Stop everything". Nothing runs until you resume it.', 'automation.index', 'high');
         }
         if (! $this->ai->isReal($w->workspace_id)) {
             $add('Connect a free AI provider', 'Without it, drafts are only templates. Gemini or Groq are free and take 2 minutes to set up.', 'providers.index', 'high');
@@ -93,6 +97,12 @@ class OverviewService
         if ($high = $w->issues()->where('status', 'open')->where('severity', 'high')->count()) {
             $add("Fix {$high} important website problem(s)", 'These can stop pages from appearing in Google. Each one explains exactly what to change.', 'audit.index', 'high');
         }
+        if ($lost = $w->backlinks()->whereNull('competitor_id')->where('status', 'lost')->count()) {
+            $add("{$lost} website(s) removed their link to you", 'Checked twice. Open the page and, if it was a mistake, ask them to restore it.', 'links.index', 'high');
+        }
+        if ($stuck = $w->submissions()->where('status', 'needs_action')->count()) {
+            $add("Check {$stuck} article(s) in your publishing account", 'The platform did not confirm, so the app will not send it again until you look.', 'publishing.index', 'high');
+        }
         $recs = $w->recommendations()->where('status', 'open')->whereIn('priority', ['high', 'medium'])->count();
         if ($recs) {
             $add("{$recs} suggested update(s) for your website", 'Specific changes to pages, plus new landing pages and posts worth creating, with the text written for you.', 'recommendations.index', 'medium');
@@ -105,12 +115,17 @@ class OverviewService
         }
         $toPublish = $w->contentDrafts()->whereIn('status', [ContentStatus::ApprovedForExport->value, ContentStatus::Exported->value])->whereNull('published_url')->first();
         if ($toPublish) {
-            $add("Publish \"{$toPublish->title}\" on your blog", 'It is approved. Download it, publish it, then paste the post link in the draft so the app can check it.', 'content.index', 'high');
+            $add("Publish \"{$toPublish->title}\" on your blog", 'It is approved. Download it, publish it, then paste the post link in the draft so the app can check it.', 'content.drafts.edit', 'high', $toPublish->id);
         }
         $linkWork = $w->contentDrafts()->whereNotNull('published_url')->get()
             ->sum(fn ($d) => count($d->publish_check_json['link_suggestions'] ?? []));
         if ($linkWork) {
             $add("Add {$linkWork} link(s) to your new articles from your other pages", 'Links from your own pages help Google find and rank new articles. Each suggestion shows the page and the text to link.', 'content.index', 'medium');
+        }
+        $followUps = OutreachDraft::forWebsite($w)->where('is_follow_up', true)->whereIn('status', ['draft', 'approved'])
+            ->whereHas('prospect', fn ($q) => $q->where('status', 'contacted'))->count();
+        if ($followUps) {
+            $add("Send {$followUps} follow-up(s)", 'No reply after a week. A short reminder is written for you. If they did reply, change their status to "replied" instead.', 'backlinks.index');
         }
         if ($ready = $w->backlinkProspects()->where('status', 'discovered')->whereHas('outreachDrafts', fn ($q) => $q->where('status', '!=', 'discarded'))->count()) {
             $add("Send {$ready} outreach message(s)", 'These sites list tools like yours. Personalise the drafted message and send it from your own email.', 'backlinks.index', 'medium');
@@ -125,6 +140,10 @@ class OverviewService
             $add("Improve {$med} medium issue(s)", 'Mostly missing titles, descriptions or headings. Quick wins.', 'audit.index', 'low');
         }
 
-        return array_slice($t, 0, 6);
+        // Stable sort: urgent first, otherwise in the order above.
+        $rank = ['high' => 0, 'medium' => 1, 'low' => 2];
+        usort($t, fn ($a, $b) => $rank[$a['priority']] <=> $rank[$b['priority']]);
+
+        return array_slice($t, 0, 8);
     }
 }

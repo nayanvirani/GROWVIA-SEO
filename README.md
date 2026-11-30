@@ -118,8 +118,9 @@ per workspace and never sent to the browser. The page loads each provider's live
 
 | Automation | Schedule |
 |---|---|
-| Autopilot (crawl → keywords → backlinks) | Weekly (Mon 02:00). Research steps also run after any crawl, at most weekly |
-| Broken page recheck | Daily 03:00 |
-| Weekly summary / draft reminder (in-app) | Weekly (Mon) |
+| Autopilot (crawl → keywords → backlinks) | Weekly or monthly, as set. Research steps also run after any crawl, at most weekly |
+| Broken page recheck, backlink monitor, outreach follow-ups | Daily |
+| Weekly summary / draft reminder (in-app) | Weekly |
 
+Automations run when due and the computer is online (checked every 5 minutes), so work missed while it was off is caught up.
 Each run is recorded in the Automation Center. You can pause each automation per website.

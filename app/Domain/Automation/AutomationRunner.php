@@ -11,7 +11,7 @@ use Throwable;
 class AutomationRunner
 {
     public const AUTOMATIONS = [
-        'autopilot' => ['label' => 'Autopilot (everything below, in order)', 'schedule' => 'Weekly (Mon 02:00)',
+        'autopilot' => ['label' => 'Autopilot (everything below, in order)', 'schedule' => 'Weekly (or as set in Website Settings)',
             'help' => 'Crawls the site, then researches keywords, plans content and finds link opportunities.'],
         'website_crawl' => ['label' => 'Website crawl & audit', 'schedule' => 'Part of autopilot',
             'help' => 'Reads every page and checks for technical problems.'],
@@ -25,17 +25,17 @@ class AutomationRunner
             'help' => 'Finds pages that mention your brand without linking to you and drafts a short request.'],
         'listing_check' => ['label' => 'Listing check', 'schedule' => 'Weekly with autopilot',
             'help' => 'Checks that your directory listings are live and link back to your website.'],
-        'link_monitor' => ['label' => 'Backlink monitor', 'schedule' => 'Daily 04:30',
+        'link_monitor' => ['label' => 'Backlink monitor', 'schedule' => 'Daily',
             'help' => 'Checks your backlinks still exist, confirms losses with a second check, and looks for new links on sites you contacted.'],
-        'outreach_follow_up' => ['label' => 'Outreach follow-ups', 'schedule' => 'Daily 05:00',
+        'outreach_follow_up' => ['label' => 'Outreach follow-ups', 'schedule' => 'Daily',
             'help' => 'Drafts one polite follow-up when a message has no reply after a week. You send it.'],
         'published_check' => ['label' => 'Published article check', 'schedule' => 'After each crawl',
             'help' => 'Re-checks your published articles and updates which pages should link to them.'],
-        'critical_issue_recheck' => ['label' => 'Broken page recheck', 'schedule' => 'Daily 03:00',
+        'critical_issue_recheck' => ['label' => 'Broken page recheck', 'schedule' => 'Daily',
             'help' => 'Re-checks broken pages and links between full crawls.'],
-        'weekly_digest' => ['label' => 'Weekly summary', 'schedule' => 'Weekly (Mon 08:00)',
+        'weekly_digest' => ['label' => 'Weekly summary', 'schedule' => 'Weekly',
             'help' => 'An in-app summary of what changed.'],
-        'stale_draft_reminder' => ['label' => 'Draft reminder', 'schedule' => 'Weekly (Mon 08:30)',
+        'stale_draft_reminder' => ['label' => 'Draft reminder', 'schedule' => 'Weekly',
             'help' => 'Reminds you about drafts waiting more than 14 days.'],
     ];
 

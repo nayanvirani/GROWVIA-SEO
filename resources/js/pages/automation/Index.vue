@@ -11,7 +11,7 @@ import { computed, ref } from 'vue';
 
 defineProps<{
     stopped: boolean;
-    automations: { key: string; label: string; schedule: string; help: string; paused: boolean; last_run: string | null }[];
+    automations: { key: string; label: string; schedule: string; help: string; paused: boolean; last_run: string | null; next_run: string | null }[];
     runs: any[];
     usage: { provider: string; operation: string; requests: number; units: number; cost: number }[];
 }>();
@@ -27,7 +27,7 @@ const open = ref<string | null>(null);
 <template>
     <SeoLayout
         title="Automation center"
-        description="Everything the app does on its own. Runs need composer dev (or the background services) to be running."
+        description="Everything the app does on its own while your computer is on. Work missed while it was off is caught up automatically."
     >
         <div
             class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm"
@@ -53,6 +53,7 @@ const open = ref<string | null>(null);
                         <th class="py-1 pr-4">Automation</th>
                         <th class="pr-4">Schedule</th>
                         <th class="pr-4">Last run</th>
+                        <th class="pr-4">Next run</th>
                         <th class="pr-4">State</th>
                         <th />
                     </tr>
@@ -65,6 +66,9 @@ const open = ref<string | null>(null);
                         </td>
                         <td class="pr-4 text-muted-foreground">{{ a.schedule }}</td>
                         <td class="pr-4">{{ datetime(a.last_run) }}</td>
+                        <td class="pr-4 text-muted-foreground">
+                            {{ a.next_run === 'now' ? 'Within minutes' : a.next_run ? datetime(a.next_run) : '—' }}
+                        </td>
                         <td class="pr-4"><Badge :value="a.paused ? 'partial' : 'connected'" />{{ a.paused ? ' paused' : '' }}</td>
                         <td class="whitespace-nowrap text-right">
                             <Button size="sm" variant="ghost" @click="toggle(a.key)"
