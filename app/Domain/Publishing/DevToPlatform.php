@@ -3,6 +3,7 @@
 namespace App\Domain\Publishing;
 
 use App\Models\ContentDraft;
+use App\Support\Url;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -28,10 +29,6 @@ class DevToPlatform implements PublishingPlatform
             return 'Publish it on your own website first and paste its link in the draft, so DEV can credit your site as the original.';
         }
 
-        if (preg_match('/\[(check|your|insert|todo|add)\b[^\]]*\](?!\()/i', (string) $draft->body_markdown)) {
-            return 'The article still has [bracket] notes to fill in. Finish those first.';
-        }
-
         return str_word_count(strip_tags((string) $draft->body_markdown)) < 400 ? 'DEV requires substantial posts; this article is under 400 words.' : null;
     }
 
@@ -40,9 +37,9 @@ class DevToPlatform implements PublishingPlatform
         return true;
     }
 
-    public function publishExisting(string $externalId): array
+    public function publishExisting(string $externalId, ContentDraft $draft): array
     {
-        $r = $this->call('put', '/articles/'.rawurlencode($externalId), ['article' => ['published' => true]]);
+        $r = $this->call('put', '/articles/'.rawurlencode($externalId), ['article' => ['published' => true] + $this->organization($draft)]);
 
         return ['id' => $externalId, 'url' => $r->json('url')];
     }
@@ -55,9 +52,35 @@ class DevToPlatform implements PublishingPlatform
             'title' => Str::limit($draft->title, 125, ''), 'body_markdown' => $body, 'published' => $publish,
             'canonical_url' => $draft->published_url, 'description' => Str::limit((string) $draft->meta_description, 150, ''),
             'tags' => ['shopify', 'ecommerce'], 'ai_disclosure_level' => 'some_ai',
-        ]]);
+        ] + $this->organization($draft)]);
 
         return ['id' => (string) $r->json('id'), 'url' => $publish ? $r->json('url') : 'https://dev.to/dashboard'];
+    }
+
+    /**
+     * The owner's DEV organization for this website. DEV allows company blogs under the company's
+     * organization, so a match on the organization's own website address is used.
+     */
+    private function organization(ContentDraft $draft): array
+    {
+        $website = $draft->website;
+        $slugs = collect($this->call('get', '/articles/me/all', ['per_page' => 30])->json())->pluck('organization.slug')
+            ->push(Str::slug($website->name, '_'), Str::slug($website->name, ''))->filter()->unique();
+        foreach ($slugs as $slug) {
+            try {
+                $org = $this->call('get', '/organizations/'.rawurlencode($slug))->json();
+            } catch (PublishingException $e) {
+                if ($e->getCode() === 404) {
+                    continue;
+                }
+                throw $e;
+            }
+            if (! empty($org['url']) && rescue(fn () => Url::host($org['url']), null, false) === $website->normalized_host) {
+                return ['organization_id' => $org['id']];
+            }
+        }
+
+        return [];
     }
 
     private function call(string $method, string $path, array $data = []): Response

@@ -87,7 +87,7 @@ class ContentService
             'website_id' => $brief->website_id,
             'type' => $brief->content_type,
             'title' => Str::limit($d['title'], 250, ''),
-            'body_markdown' => $d['body_markdown'],
+            'body_markdown' => LeftoverNotes::strip((string) $d['body_markdown']),
             'meta_title' => Str::limit($d['meta_title'] ?? '', 250, ''),
             'meta_description' => $d['meta_description'] ?? null,
             'slug_suggestion' => Str::slug($d['slug'] ?? $d['title']),
@@ -155,9 +155,8 @@ class ContentService
 
     public function approve(ContentDraft $draft, int $userId): ContentDraft
     {
-        $blocking = collect($draft->quality_flags_json ?? [])->where('type', 'placeholder');
-        if ($blocking->isNotEmpty()) {
-            throw ValidationException::withMessages(['draft' => 'Remove placeholder text marked "[needs human ...]" before approving.']);
+        if ($notes = LeftoverNotes::find((string) $draft->body_markdown)) {
+            throw ValidationException::withMessages(['draft' => 'Remove or fill in this note before approving: '.$notes[0]]);
         }
         $draft->update([
             'status' => ContentStatus::ApprovedForExport->value,

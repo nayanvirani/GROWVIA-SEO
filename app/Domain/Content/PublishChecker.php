@@ -68,6 +68,10 @@ class PublishChecker
             $add('title', 'ok', 'Title is set');
         }
 
+        if ($notes = LeftoverNotes::find((string) $draft->body_markdown)) {
+            $add('notes', 'fail', 'The article contains an editor note readers can see', 'If it is on the live page, delete it: '.$notes[0]);
+        }
+
         $page['description']
             ? $add('description', 'ok', 'Meta description is set')
             : $add('description', 'warn', 'No meta description', 'Paste this into your blog SEO settings: '.$draft->meta_description);

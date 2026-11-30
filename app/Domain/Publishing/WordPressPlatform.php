@@ -34,7 +34,7 @@ class WordPressPlatform implements PublishingPlatform
         return false;
     }
 
-    public function publishExisting(string $externalId): array
+    public function publishExisting(string $externalId, ContentDraft $draft): array
     {
         throw new PublishingException('WordPress articles are sent as drafts only.');
     }

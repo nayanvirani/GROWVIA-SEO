@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Content\LeftoverNotes;
 use App\Domain\Publishing\PublishingService;
 use App\Jobs\SendSubmission;
 use App\Models\Integration;
@@ -94,7 +95,7 @@ class PublishingTest extends TestCase
     public function test_dev_needs_the_original_first_and_stays_a_disclosed_draft()
     {
         [$user, $website] = $this->userWithWebsite();
-        Http::fake(['dev.to/api/users/me' => Http::response(['username' => 'me']), 'dev.to/api/articles' => Http::response(['id' => 3], 201)]);
+        Http::fake(['dev.to/api/users/me' => Http::response(['username' => 'me']), 'dev.to/api/articles/me/all*' => Http::response([]), 'dev.to/api/organizations/*' => Http::response(['error' => 'x'], 404), 'dev.to/api/articles' => Http::response(['id' => 3], 201)]);
         app(PublishingService::class)->connect($website, 'devto', ['secret' => 'k']);
         $draft = $this->draft($website, ['body_markdown' => str_repeat('useful words ', 250)]);
         $url = route('publishing.submit', [$website, $draft]);
@@ -107,7 +108,8 @@ class PublishingTest extends TestCase
 
     private function dev($website, array $fakes): array
     {
-        Http::fake(['dev.to/api/users/me' => Http::response(['username' => 'me'])] + $fakes);
+        Http::fake(['dev.to/api/users/me' => Http::response(['username' => 'me']), 'dev.to/api/articles/me/all*' => Http::response([]),
+            'dev.to/api/organizations/*' => Http::response(['id' => 55, 'url' => 'https://site.test/'])] + $fakes);
         app(PublishingService::class)->connect($website, 'devto', ['secret' => 'k']);
         $draft = $this->draft($website, ['body_markdown' => str_repeat('useful words ', 250).'[pricing](/pricing)', 'published_url' => 'https://site.test/blog/x']);
 
@@ -121,7 +123,7 @@ class PublishingTest extends TestCase
         $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasNoErrors();
         $this->assertSame(['published', 'https://dev.to/me/x'], [Submission::first()->status, Submission::first()->external_url]);
         $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasErrors('platform');
-        Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['article']['published'] === true
+        Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['article']['published'] === true && $r['article']['organization_id'] === 55
             && str_contains($r['article']['body_markdown'], '(https://site.test/pricing)'));
         $this->assertCount(1, Http::recorded(fn ($r) => $r->method() !== 'GET'));
     }
@@ -140,7 +142,7 @@ class PublishingTest extends TestCase
         $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasNoErrors();
         $this->assertSame('published', Submission::first()->status);
         $this->assertCount(1, Http::recorded(fn ($r) => $r->method() === 'POST'));
-        $this->assertCount(2, Http::recorded(fn ($r) => $r->method() === 'PUT' && $r['article'] === ['published' => true]));
+        $this->assertCount(2, Http::recorded(fn ($r) => $r->method() === 'PUT' && $r['article'] === ['published' => true, 'organization_id' => 55]));
     }
 
     public function test_deleted_dev_draft_and_unfinished_notes_are_handled()
@@ -150,7 +152,22 @@ class PublishingTest extends TestCase
         $this->actingAs($user)->post($url, ['platform' => 'devto']);
         $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true]);
         $this->assertSame(['failed', null], [Submission::first()->status, Submission::first()->external_id]);
-        $draft->update(['body_markdown' => $draft->body_markdown.' [check this price]']);
+        $draft->update(['body_markdown' => $draft->body_markdown.' [Human Review Required: insert price]']);
         $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasErrors('platform');
+    }
+
+    public function test_leftover_notes_are_found_and_whole_note_paragraphs_removed()
+    {
+        $note = '> *[Human Review Required: Insert verified features from https://site.test/]*';
+        $editorial = '*Editorial Note: Verify feature sets against approved documentation.*';
+        $md = "Intro with [a link](https://x.test) and - [x] done.\n\n{$note}\n\nKeep this [check price].\n\n{$editorial}";
+        $this->assertCount(0, LeftoverNotes::find("See [a link](https://x.test), ![img](a.png), [1], [^2] and `arr[index]`.\n- [x] done"));
+        $clean = LeftoverNotes::strip($md);
+        $this->assertSame("Intro with [a link](https://x.test) and - [x] done.\n\nKeep this [check price].", $clean);
+        $this->assertSame(['[check price]'], LeftoverNotes::find($clean));
+
+        [$user, $website] = $this->userWithWebsite();
+        $draft = $this->draft($website, ['status' => 'human_edit', 'body_markdown' => $note]);
+        $this->actingAs($user)->post(route('content.drafts.approve', [$website, $draft]))->assertSessionHasErrors('draft');
     }
 }

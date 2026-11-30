@@ -29,8 +29,8 @@ class QualityChecker
                 break;
             }
         }
-        if (Str::contains($body, '[needs human')) {
-            $flags[] = ['type' => 'placeholder', 'severity' => 'medium', 'message' => 'Draft still contains placeholders marked for human detail.'];
+        if ($notes = LeftoverNotes::find($body)) {
+            $flags[] = ['type' => 'placeholder', 'severity' => 'high', 'message' => 'Remove or fill in this note before publishing: '.implode(' / ', array_slice($notes, 0, 3))];
         }
 
         $words = max(str_word_count(strip_tags($body)), 1);

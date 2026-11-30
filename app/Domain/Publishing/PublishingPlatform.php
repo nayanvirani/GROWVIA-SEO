@@ -20,5 +20,5 @@ interface PublishingPlatform
     public function create(ContentDraft $draft, bool $publish): array;
 
     /** Publish a draft created earlier. @return array{id: string, url: ?string} */
-    public function publishExisting(string $externalId): array;
+    public function publishExisting(string $externalId, ContentDraft $draft): array;
 }
