@@ -104,4 +104,53 @@ class PublishingTest extends TestCase
         Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['article']['published'] === false
             && $r['article']['canonical_url'] === 'https://site.test/blog/bundles' && $r['article']['ai_disclosure_level'] === 'some_ai');
     }
+
+    private function dev($website, array $fakes): array
+    {
+        Http::fake(['dev.to/api/users/me' => Http::response(['username' => 'me'])] + $fakes);
+        app(PublishingService::class)->connect($website, 'devto', ['secret' => 'k']);
+        $draft = $this->draft($website, ['body_markdown' => str_repeat('useful words ', 250).'[pricing](/pricing)', 'published_url' => 'https://site.test/blog/x']);
+
+        return [$draft, route('publishing.submit', [$website, $draft])];
+    }
+
+    public function test_dev_can_publish_directly_once()
+    {
+        [$user, $website] = $this->userWithWebsite();
+        [, $url] = $this->dev($website, ['dev.to/api/articles' => Http::response(['id' => 3, 'url' => 'https://dev.to/me/x'], 201)]);
+        $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasNoErrors();
+        $this->assertSame(['published', 'https://dev.to/me/x'], [Submission::first()->status, Submission::first()->external_url]);
+        $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasErrors('platform');
+        Http::assertSent(fn ($r) => $r->method() === 'POST' && $r['article']['published'] === true
+            && str_contains($r['article']['body_markdown'], '(https://site.test/pricing)'));
+        $this->assertCount(1, Http::recorded(fn ($r) => $r->method() !== 'GET'));
+    }
+
+    public function test_an_existing_dev_draft_is_published_not_duplicated()
+    {
+        [$user, $website] = $this->userWithWebsite();
+        [$draft, $url] = $this->dev($website, ['dev.to/api/articles' => Http::response(['id' => 3], 201),
+            'dev.to/api/articles/3' => Http::sequence()->push('', 500)->push(['id' => 3, 'url' => 'https://dev.to/me/x'])]);
+        $this->actingAs($user)->post($url, ['platform' => 'devto']);
+        $this->assertSame('draft', Submission::first()->status);
+        $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true]);
+        $this->assertSame('needs_action', Submission::first()->status);
+        $this->actingAs($user)->post(route('publishing.not-sent', [$website, Submission::first()]));
+        $this->actingAs($user)->post($url, ['platform' => 'devto'])->assertSessionHasErrors('platform');
+        $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasNoErrors();
+        $this->assertSame('published', Submission::first()->status);
+        $this->assertCount(1, Http::recorded(fn ($r) => $r->method() === 'POST'));
+        $this->assertCount(2, Http::recorded(fn ($r) => $r->method() === 'PUT' && $r['article'] === ['published' => true]));
+    }
+
+    public function test_deleted_dev_draft_and_unfinished_notes_are_handled()
+    {
+        [$user, $website] = $this->userWithWebsite();
+        [$draft, $url] = $this->dev($website, ['dev.to/api/articles' => Http::response(['id' => 3], 201), 'dev.to/api/articles/3' => Http::response(['error' => 'x'], 404)]);
+        $this->actingAs($user)->post($url, ['platform' => 'devto']);
+        $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true]);
+        $this->assertSame(['failed', null], [Submission::first()->status, Submission::first()->external_id]);
+        $draft->update(['body_markdown' => $draft->body_markdown.' [check this price]']);
+        $this->actingAs($user)->post($url, ['platform' => 'devto', 'publish' => true])->assertSessionHasErrors('platform');
+    }
 }

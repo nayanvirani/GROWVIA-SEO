@@ -95,7 +95,7 @@ class LinkController extends Controller
             'platforms' => collect(PublishingService::PLATFORMS)->map(function ($p, $key) use ($website, $publishing) {
                 $row = $publishing->connection($website, $key);
 
-                return $p + ['key' => $key, 'label' => $row?->metadata_json['label'] ?? null];
+                return $p + ['key' => $key, 'can_publish' => $key === 'devto', 'label' => $row?->metadata_json['label'] ?? null];
             })->values(),
             'submissions' => $website->submissions()->with('draft:id,title')->latest()->limit(50)->get(),
             'drafts' => $website->contentDrafts()->whereIn('status', ['approved_for_export', 'exported', 'published_externally', 'performance_review'])->latest()->get(['id', 'title', 'published_url']),
@@ -128,10 +128,11 @@ class LinkController extends Controller
     public function submit(Request $request, Website $website, ContentDraft $draft, PublishingService $publishing): RedirectResponse
     {
         $this->authorize('update', $draft);
-        $data = $request->validate(['platform' => ['required', Rule::in(array_keys(PublishingService::PLATFORMS))]]);
-        SendSubmission::dispatch($publishing->queue($draft, $data['platform'])->id);
+        $data = $request->validate(['platform' => ['required', Rule::in(array_keys(PublishingService::PLATFORMS))], 'publish' => ['sometimes', 'boolean']]);
+        $publish = (bool) ($data['publish'] ?? false);
+        SendSubmission::dispatch($publishing->queue($draft, $data['platform'], $publish)->id);
 
-        return back()->with('success', 'Sending as a draft. Review and publish it on the platform.');
+        return back()->with('success', $publish ? 'Publishing now. The link appears in History in a few seconds.' : 'Sending as a draft. Review and publish it on the platform.');
     }
 
     public function confirmNotSent(Website $website, Submission $submission, PublishingService $publishing): RedirectResponse

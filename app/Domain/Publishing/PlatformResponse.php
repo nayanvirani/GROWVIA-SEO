@@ -15,6 +15,6 @@ final class PlatformResponse
             in_array($r->status(), [401, 403], true) => "{$name} refused the login or the account lacks permission. Reconnect it.",
             $r->status() === 429 => "{$name} asked to slow down. Try again later.",
             default => "{$name} answered HTTP {$r->status()}.",
-        }, uncertain: $write && ($r->status() >= 500 || $r->successful()));
+        }, uncertain: $write && ($r->status() >= 500 || $r->successful()), code: $r->status());
     }
 }

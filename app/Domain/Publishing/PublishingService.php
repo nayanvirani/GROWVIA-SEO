@@ -14,7 +14,7 @@ class PublishingService
 {
     public const PLATFORMS = [
         'wordpress' => ['name' => 'WordPress', 'help' => 'A WordPress site you own. In WordPress: Users → Profile → Application Passwords.', 'fields' => ['site_url', 'username', 'secret']],
-        'devto' => ['name' => 'DEV (dev.to)', 'help' => 'Your own DEV account. Create a key at dev.to/settings/extensions. Best for technical articles: DEV does not allow posts made mainly for promotion or backlinks.', 'fields' => ['secret']],
+        'devto' => ['name' => 'DEV (dev.to)', 'help' => 'Your own DEV account. Create a key at dev.to/settings/extensions. You can publish directly from here. Best for technical articles: DEV does not allow posts made mainly for promotion or backlinks.', 'fields' => ['secret']],
     ];
 
     public function connect(Website $website, string $platform, array $credentials): Integration
@@ -45,7 +45,7 @@ class PublishingService
     }
 
     /** Validate and reserve the one allowed submission for this article and platform. */
-    public function queue(ContentDraft $draft, string $platform): Submission
+    public function queue(ContentDraft $draft, string $platform, bool $publish = false): Submission
     {
         $fail = fn (string $m) => throw ValidationException::withMessages(['platform' => $m]);
         $website = $draft->website;
@@ -60,11 +60,18 @@ class PublishingService
             ContentStatus::PublishedExternally->value, ContentStatus::PerformanceReview->value], true)) {
             $fail('Approve the article first.');
         }
-        if ($problem = $this->make($platform, $row->encrypted_credentials)->contentProblem($draft)) {
+        $adapter = $this->make($platform, $row->encrypted_credentials);
+        if ($publish && ! $adapter->canPublish()) {
+            $fail('This platform only accepts drafts from the app.');
+        }
+        if ($problem = $adapter->contentProblem($draft)) {
             $fail($problem);
         }
-        $submission = Submission::firstOrCreate(['website_id' => $website->id, 'content_draft_id' => $draft->id, 'platform' => $platform], ['status' => 'queued']);
-        if (! $submission->wasRecentlyCreated && Submission::whereKey($submission->id)->where('status', 'failed')->update(['status' => 'queued', 'error' => null]) === 0) {
+        $submission = Submission::firstOrCreate(['website_id' => $website->id, 'content_draft_id' => $draft->id, 'platform' => $platform], ['status' => 'queued', 'publish' => $publish]);
+        if (! $submission->wasRecentlyCreated && Submission::whereKey($submission->id)
+            // A draft already on the platform can still be published; it is never created a second time.
+            ->where(fn ($q) => $publish ? $q->whereIn('status', ['failed', 'draft']) : $q->where('status', 'failed')->whereNull('external_id'))
+            ->update(['status' => 'queued', 'publish' => $publish, 'error' => null]) === 0) {
             $fail('This article was already sent there. It is never posted twice.');
         }
 
@@ -84,10 +91,17 @@ class PublishingService
             if (! $row || $draft->website->automationStopped()) {
                 throw new PublishingException($row ? 'Everything is stopped.' : 'The platform was disconnected.');
             }
-            $res = $this->make($submission->platform, $row->encrypted_credentials)->createDraft($draft);
-            $submission->update(['status' => 'draft', 'external_id' => $res['id'], 'external_url' => $res['url']]);
-            ActivityLogger::log($draft->website, 'publishing.draft_created', $submission, ['platform' => $submission->platform]);
+            $adapter = $this->make($submission->platform, $row->encrypted_credentials);
+            $res = $submission->external_id ? $adapter->publishExisting($submission->external_id) : $adapter->create($draft, $submission->publish);
+            $submission->update(['status' => $submission->publish ? 'published' : 'draft', 'external_id' => $res['id'], 'external_url' => $res['url']]);
+            ActivityLogger::log($draft->website, $submission->publish ? 'publishing.published' : 'publishing.draft_created', $submission, ['platform' => $submission->platform]);
         } catch (PublishingException $e) {
+            if ($e->getCode() === 404 && $submission->external_id) {
+                $submission->update(['status' => 'failed', 'external_id' => null, 'external_url' => null,
+                    'error' => 'That draft no longer exists there. Send it again to create a new post.']);
+
+                return;
+            }
             $submission->update(['status' => $e->uncertain ? 'needs_action' : 'failed', 'error' => mb_substr($e->getMessage()
                 .($e->uncertain ? ' It may have been created: look in your account before trying again.' : ''), 0, 400)]);
         }

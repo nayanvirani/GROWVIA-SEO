@@ -15,6 +15,8 @@ class Submission extends Model
 
     protected $guarded = ['id', 'workspace_id'];
 
+    protected $casts = ['publish' => 'boolean'];
+
     public function draft(): BelongsTo
     {
         return $this->belongsTo(ContentDraft::class, 'content_draft_id');

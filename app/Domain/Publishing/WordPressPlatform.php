@@ -29,7 +29,17 @@ class WordPressPlatform implements PublishingPlatform
         return null;
     }
 
-    public function createDraft(ContentDraft $draft): array
+    public function canPublish(): bool
+    {
+        return false;
+    }
+
+    public function publishExisting(string $externalId): array
+    {
+        throw new PublishingException('WordPress articles are sent as drafts only.');
+    }
+
+    public function create(ContentDraft $draft, bool $publish): array
     {
         $body = Str::markdown((string) $draft->body_markdown, ['html_input' => 'escape', 'allow_unsafe_links' => false]);
         $r = $this->call('post', '/wp-json/wp/v2/posts', [

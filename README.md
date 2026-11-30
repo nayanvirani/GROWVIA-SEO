@@ -110,7 +110,7 @@ per workspace and never sent to the browser. The page loads each provider's live
 - **Outreach rules** (`OutreachPolicy`): do-not-contact list, one conversation per domain in 60 days, one follow-up drafted after
   7 days. Messages are never sent by the app.
 - **Publishing** (`app/Domain/Publishing`): approved articles go to the owner's own WordPress or DEV account through the official
-  API, as drafts, at most once per platform. An uncertain result waits for the owner instead of retrying.
+  API at most once per platform: WordPress as a draft, DEV as a draft or published on click. An uncertain result waits for the owner instead of retrying.
 - **Stop everything** (Automation page) blocks automations, crawls, automatic outreach drafts and publishing.
 - Third-party page checks follow robots.txt. The app does not post on other people's websites.
 

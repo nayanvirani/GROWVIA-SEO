@@ -7,10 +7,10 @@ import { datetime } from '@/lib/format';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { ExternalLink, Send } from 'lucide-vue-next';
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 
 const props = defineProps<{
-    platforms: { key: string; name: string; help: string; fields: string[]; label: string | null }[];
+    platforms: { key: string; name: string; help: string; fields: string[]; label: string | null; can_publish: boolean }[];
     submissions: any[];
     drafts: { id: string; title: string; published_url: string | null }[];
 }>();
@@ -31,15 +31,31 @@ const connect = (key: string) => {
 };
 const disconnect = (key: string) => router.delete(route('publishing.disconnect', [w.value.id, key]), { preserveScroll: true });
 const submission = (draftId: string, key: string) => props.submissions.find((s) => s.content_draft_id === draftId && s.platform === key);
-const canSend = (draftId: string, key: string) => ['failed', undefined].includes(submission(draftId, key)?.status);
-const submit = (draftId: string, platform: string) =>
-    router.post(route('publishing.submit', [w.value.id, draftId]), { platform }, { preserveScroll: true });
+const statusOf = (draftId: string, key: string) => submission(draftId, key)?.status as string | undefined;
+const canSend = (draftId: string, key: string) => {
+    const s = submission(draftId, key);
+    return !s || (s.status === 'failed' && !s.external_id);
+};
+const canPublish = (draftId: string, key: string) => ['failed', 'draft', undefined].includes(statusOf(draftId, key));
+const submit = (d: { id: string; title: string }, p: { key: string; name: string }, publish: boolean) => {
+    if (publish && !confirm(`Publish "${d.title}" on ${p.name} now? Everyone can see it.`)) return;
+    router.post(route('publishing.submit', [w.value.id, d.id]), { platform: p.key, publish }, { preserveScroll: true });
+};
+let timer: number | undefined;
+onMounted(
+    () =>
+        (timer = window.setInterval(() => {
+            if (props.submissions.some((s) => ['queued', 'sending'].includes(s.status))) router.reload({ only: ['submissions'] });
+        }, 3000)),
+);
+onBeforeUnmount(() => clearInterval(timer));
 const notSent = (id: string) => router.post(route('publishing.not-sent', [w.value.id, id]), {}, { preserveScroll: true });
 const connected = computed(() => props.platforms.filter((p) => p.label));
 const status: Record<string, string> = {
     queued: 'Waiting',
     sending: 'Sending',
-    draft: 'Draft created: review and publish it there',
+    draft: 'Draft created, not public yet',
+    published: 'Published',
     failed: 'Failed',
     needs_action: 'Check your account',
 };
@@ -49,7 +65,7 @@ const nameOf = (key: string) => props.platforms.find((p) => p.key === key)?.name
 <template>
     <SeoLayout
         title="Publishing"
-        description="Send approved articles to accounts you own. They arrive as drafts; you press publish. Nothing goes out twice."
+        description="Send approved articles to accounts you own. Publish on DEV directly, or send a draft first. Nothing goes out twice."
     >
         <Panel title="1. Connect your accounts" description="Keys are stored encrypted and never shown again.">
             <div class="grid gap-4 lg:grid-cols-2">
@@ -82,16 +98,16 @@ const nameOf = (key: string) => props.platforms.find((p) => p.key === key)?.name
             <p v-if="errors.platform" class="mb-2 rounded-md bg-amber-50 p-2 text-sm text-amber-900">{{ errors.platform }}</p>
             <div v-for="d in drafts" :key="d.id" class="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
                 <Link :href="route('content.drafts.edit', [w.id, d.id])" class="font-medium hover:underline">{{ d.title }}</Link>
-                <span v-if="canWork" class="flex flex-wrap gap-2">
-                    <Button
-                        v-for="p in connected"
-                        :key="p.key"
-                        size="sm"
-                        variant="outline"
-                        :disabled="!canSend(d.id, p.key)"
-                        @click="submit(d.id, p.key)"
-                        ><Send /> {{ canSend(d.id, p.key) ? 'Send to' : 'Sent to' }} {{ p.name }}</Button
-                    >
+                <span v-if="canWork" class="flex flex-wrap items-center gap-2">
+                    <template v-for="p in connected" :key="p.key">
+                        <span v-if="statusOf(d.id, p.key) === 'published'" class="text-xs text-emerald-700">Published on {{ p.name }}</span>
+                        <Button v-if="p.can_publish && canPublish(d.id, p.key)" size="sm" @click="submit(d, p, true)"
+                            ><Send /> Publish on {{ p.name }}</Button
+                        >
+                        <Button v-if="canSend(d.id, p.key)" size="sm" variant="outline" @click="submit(d, p, false)"
+                            >Send draft to {{ p.name }}</Button
+                        >
+                    </template>
                 </span>
             </div>
             <p v-if="!drafts.length" class="text-sm text-muted-foreground">No approved articles yet. Approve one in Content Studio first.</p>
@@ -106,7 +122,9 @@ const nameOf = (key: string) => props.platforms.find((p) => p.key === key)?.name
                 </span>
                 <span class="flex gap-2">
                     <Button v-if="s.external_url" size="sm" variant="outline" as-child
-                        ><a :href="s.external_url" target="_blank" rel="noopener noreferrer"><ExternalLink /> Open draft</a></Button
+                        ><a :href="s.external_url" target="_blank" rel="noopener noreferrer"
+                            ><ExternalLink /> {{ s.status === 'published' ? 'Open post' : 'Open draft' }}</a
+                        ></Button
                     >
                     <Button v-if="s.status === 'needs_action' && canWork" size="sm" variant="outline" @click="notSent(s.id)">It is not there</Button>
                 </span>
