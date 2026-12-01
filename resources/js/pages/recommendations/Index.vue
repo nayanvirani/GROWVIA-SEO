@@ -7,9 +7,28 @@ import SeoLayout from '@/layouts/SeoLayout.vue';
 import { datetime } from '@/lib/format';
 import type { SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/vue3';
-import { Check, Copy, ExternalLink, FilePlus2, RefreshCw } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { Check, Copy, ExternalLink, FilePlus2, Loader2, MapPin, RefreshCw, Wand2 } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
+interface Section {
+    heading: string;
+    paragraphs: string[];
+    bullets: string[];
+}
+interface Content {
+    status: 'writing' | 'ready' | 'failed';
+    error?: string | null;
+    started_at?: string;
+    heading?: string;
+    intro?: string;
+    sections?: Section[];
+    faq?: { question: string; answer: string }[];
+    skipped?: { heading: string; missing: string }[];
+    placement?: { text: string };
+    notes?: string[];
+    fact_checked?: boolean;
+    removed?: { text: string; why: string }[];
+}
 interface Rec {
     id: string;
     type: string;
@@ -19,6 +38,7 @@ interface Rec {
     why: string;
     steps_json: string[] | null;
     proposal_json: Record<string, any> | null;
+    content_json: Content | null;
     status: string;
     page: { id: string; canonical_url: string; title: string } | null;
     keyword: { keyword: string; opportunity_score: number; intent: string } | null;
@@ -51,14 +71,57 @@ const brief = (r: Rec) => router.post(route('recommendations.brief', [w.value.id
 const refresh = () => router.post(route('recommendations.refresh', w.value.id), {}, { preserveScroll: true });
 const filter = (status: string) => router.get(route('recommendations.index', w.value.id), { status }, { preserveState: true });
 
+const canWrite = (r: Rec) => ['add_section', 'update_page', 'refresh'].includes(r.type) && !!r.page;
+const isWriting = (r: Rec) =>
+    r.content_json?.status === 'writing' && Date.now() - new Date(r.content_json.started_at ?? 0).getTime() < 15 * 60 * 1000;
+const write = (r: Rec) => {
+    if (r.content_json?.sections && !confirm('Write it again? The text below will be replaced.')) return;
+    router.post(route('recommendations.write', [w.value.id, r.id]), {}, { preserveScroll: true, preserveState: true });
+};
+// While the AI is writing, refresh so the content appears by itself.
+let timer: number | undefined;
+onMounted(
+    () =>
+        (timer = window.setInterval(
+            () => props.recommendations.some(isWriting) && router.reload({ only: ['recommendations'], preserveScroll: true } as any),
+            5000,
+        )),
+);
+onBeforeUnmount(() => clearInterval(timer));
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const sectionText = (s: Section) => [s.heading, ...s.paragraphs, s.bullets.map((b) => '• ' + b).join('\n')].filter(Boolean).join('\n\n');
+const sectionHtml = (s: Section) =>
+    [
+        `<h3>${esc(s.heading)}</h3>`,
+        ...s.paragraphs.map((p) => `<p>${esc(p)}</p>`),
+        s.bullets.length ? `<ul>\n${s.bullets.map((b) => `  <li>${esc(b)}</li>`).join('\n')}\n</ul>` : '',
+    ]
+        .filter(Boolean)
+        .join('\n');
+const allText = (c: Content) =>
+    [c.heading, c.intro, ...(c.sections ?? []).map(sectionText), ...(c.faq ?? []).map((f) => `${f.question}\n${f.answer}`)]
+        .filter(Boolean)
+        .join('\n\n');
+const allHtml = (c: Content) =>
+    [
+        `<h2>${esc(c.heading ?? '')}</h2>`,
+        c.intro ? `<p>${esc(c.intro)}</p>` : '',
+        ...(c.sections ?? []).map(sectionHtml),
+        ...(c.faq ?? []).map((f) => `<h3>${esc(f.question)}</h3>\n<p>${esc(f.answer)}</p>`),
+    ]
+        .filter(Boolean)
+        .join('\n');
+
 /** Text fields worth copying, from the AI proposal first, then the basic suggestion. */
 const fields = (r: Rec) => {
     const p = r.proposal_json ?? {};
     const ai = p.ai ?? {};
     return [
-        ['Suggested title', ai.title ?? p.suggested_title],
-        ['Meta description', ai.meta_description],
-        ['Heading', ai.heading ?? p.suggested_heading],
+        // Adding a section must not change the whole page's title.
+        ['Suggested title', r.type === 'add_section' ? null : (ai.title ?? p.suggested_title)],
+        ['Meta description', r.type === 'add_section' ? null : ai.meta_description],
+        ['Heading', r.content_json?.sections ? null : (ai.heading ?? p.suggested_heading)],
         ['URL', p.suggested_url],
     ].filter(([, v]) => v) as [string, string][];
 };
@@ -120,7 +183,10 @@ const priorityTone: Record<string, string> = { high: 'high', medium: 'medium', l
                             <li v-for="s in r.steps_json" :key="s">{{ s }}</li>
                         </ol>
 
-                        <div v-if="fields(r).length || r.proposal_json?.ai" class="grid gap-2 rounded-md border bg-background p-3">
+                        <div
+                            v-if="fields(r).length || (r.proposal_json?.ai && !r.content_json?.sections)"
+                            class="grid gap-2 rounded-md border bg-background p-3"
+                        >
                             <p class="text-xs font-medium uppercase text-muted-foreground">
                                 Ready to paste {{ r.proposal_json?.ai ? '(written by AI — check facts marked [check])' : '' }}
                             </p>
@@ -135,13 +201,13 @@ const priorityTone: Record<string, string> = { high: 'high', medium: 'medium', l
                                     <Check v-if="copied === r.id + label" class="h-4 w-4" /><Copy v-else class="h-4 w-4" />
                                 </button>
                             </div>
-                            <div v-if="r.proposal_json?.ai?.outline?.length">
+                            <div v-if="r.proposal_json?.ai?.outline?.length && !r.content_json?.sections">
                                 <span class="text-xs text-muted-foreground">Sections:</span>
                                 <ul class="list-disc pl-5">
                                     <li v-for="o in r.proposal_json.ai.outline" :key="o">{{ o }}</li>
                                 </ul>
                             </div>
-                            <div v-if="r.proposal_json?.ai?.faq?.length">
+                            <div v-if="r.proposal_json?.ai?.faq?.length && !canWrite(r)">
                                 <span class="text-xs text-muted-foreground">FAQ:</span>
                                 <div v-for="f in r.proposal_json.ai.faq" :key="f.question" class="mt-1">
                                     <p class="font-medium">{{ f.question }}</p>
@@ -150,7 +216,77 @@ const priorityTone: Record<string, string> = { high: 'high', medium: 'medium', l
                             </div>
                         </div>
 
+                        <p v-if="isWriting(r)" class="flex items-center gap-2 text-blue-700">
+                            <Loader2 class="h-4 w-4 animate-spin" /> Reading your page and writing every section… about a minute. It appears here by
+                            itself.
+                        </p>
+                        <p v-else-if="r.content_json?.status === 'failed'" class="text-red-700">Writing failed: {{ r.content_json.error }}</p>
+
+                        <div v-if="r.content_json?.sections" class="grid gap-4 rounded-md border bg-background p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <p class="font-medium">Content to paste</p>
+                                <span class="flex gap-2">
+                                    <Button size="sm" @click="copy(r.id + 'html', allHtml(r.content_json))"
+                                        ><component :is="copied === r.id + 'html' ? Check : Copy" /> Copy all (HTML)</Button
+                                    >
+                                    <Button size="sm" variant="outline" @click="copy(r.id + 'text', allText(r.content_json))"
+                                        ><component :is="copied === r.id + 'text' ? Check : Copy" /> Copy all (text)</Button
+                                    >
+                                </span>
+                            </div>
+                            <p v-if="r.content_json.placement" class="flex gap-2 rounded-md bg-blue-50 p-2 text-blue-900">
+                                <MapPin class="mt-0.5 h-4 w-4 shrink-0" /> {{ r.content_json.placement.text }}
+                            </p>
+                            <p v-if="r.content_json.notes?.length" class="rounded-md bg-amber-50 p-2 text-amber-900">
+                                Remove or fill in before pasting: {{ r.content_json.notes.join(' / ') }}
+                            </p>
+                            <div>
+                                <p class="text-base font-semibold">{{ r.content_json.heading }}</p>
+                                <p class="mt-1">{{ r.content_json.intro }}</p>
+                            </div>
+                            <div v-for="(s, i) in r.content_json.sections" :key="i" class="border-t pt-3">
+                                <div class="flex items-start justify-between gap-2">
+                                    <p class="font-semibold">{{ s.heading }}</p>
+                                    <button class="shrink-0 text-primary" title="Copy this section" @click="copy(r.id + i, sectionText(s))">
+                                        <Check v-if="copied === r.id + i" class="h-4 w-4" /><Copy v-else class="h-4 w-4" />
+                                    </button>
+                                </div>
+                                <p v-for="p in s.paragraphs" :key="p" class="mt-2">{{ p }}</p>
+                                <ul v-if="s.bullets.length" class="mt-2 list-disc pl-5">
+                                    <li v-for="b in s.bullets" :key="b">{{ b }}</li>
+                                </ul>
+                            </div>
+                            <div v-if="r.content_json.faq?.length" class="border-t pt-3">
+                                <p class="font-semibold">FAQ</p>
+                                <div v-for="f in r.content_json.faq" :key="f.question" class="mt-2">
+                                    <p class="font-medium">{{ f.question }}</p>
+                                    <p>{{ f.answer }}</p>
+                                </div>
+                            </div>
+                            <div v-if="r.content_json.skipped?.length" class="rounded-md bg-muted p-2 text-xs text-muted-foreground">
+                                <p class="font-medium">Not written, because your page does not give the facts:</p>
+                                <p v-for="s in r.content_json.skipped" :key="s.heading">{{ s.heading }}: {{ s.missing }}</p>
+                            </div>
+                            <details v-if="r.content_json.removed?.length" class="rounded-md bg-muted p-2 text-xs text-muted-foreground">
+                                <summary class="cursor-pointer font-medium">
+                                    {{ r.content_json.removed.length }} unconfirmed claim(s) removed automatically
+                                </summary>
+                                <p v-for="x in r.content_json.removed" :key="x.text" class="mt-1">“{{ x.text }}” {{ x.why }}</p>
+                            </details>
+                            <p v-if="r.content_json.fact_checked === false" class="rounded-md bg-amber-50 p-2 text-amber-900">
+                                The automatic fact check could not run. Check every product claim, or write it again later.
+                            </p>
+                            <p class="text-xs text-muted-foreground">Read it once and correct anything that is not true about your product.</p>
+                        </div>
+
                         <div v-if="canWork && r.status === 'open'" class="flex flex-wrap gap-2">
+                            <Button
+                                v-if="canWrite(r) && !isWriting(r)"
+                                size="sm"
+                                :variant="r.content_json?.sections ? 'outline' : 'default'"
+                                @click="write(r)"
+                                ><Wand2 /> {{ r.content_json?.sections ? 'Write it again' : 'Write the content for me' }}</Button
+                            >
                             <Button v-if="['new_post', 'new_landing'].includes(r.type) && r.keyword" size="sm" @click="brief(r)"
                                 ><FilePlus2 /> Create brief</Button
                             >

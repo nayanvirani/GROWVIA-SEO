@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Web;
 
 use App\Domain\Content\ContentService;
+use App\Domain\Content\RecommendationWriter;
 use App\Http\Controllers\Controller;
 use App\Jobs\RunAutomation;
+use App\Jobs\WriteRecommendationContent;
 use App\Models\Recommendation;
 use App\Models\Website;
 use Illuminate\Http\RedirectResponse;
@@ -44,6 +46,17 @@ class RecommendationController extends Controller
         $recommendation->update($request->validate(['status' => ['required', Rule::in(['open', 'done', 'dismissed'])]]));
 
         return back();
+    }
+
+    /** Write the full text for every listed section, in the background. */
+    public function write(Website $website, Recommendation $recommendation): RedirectResponse
+    {
+        $this->authorize('update', $recommendation);
+        abort_unless(RecommendationWriter::supports($recommendation), 404);
+        $recommendation->update(['content_json' => array_merge($recommendation->content_json ?? [], ['status' => 'writing', 'started_at' => now()->toIso8601String(), 'error' => null])]);
+        WriteRecommendationContent::dispatch($recommendation->id);
+
+        return back()->with('success', 'Writing it now. It appears here in about a minute.');
     }
 
     /** Turn a "new blog post / landing page" suggestion into a Content Studio brief. */

@@ -41,6 +41,8 @@ TXT;
         'relevance_check' => ['results'],
         'listing_pack' => ['tagline', 'short_description', 'long_description'],
         'page_update' => ['summary'],
+        'sections_write' => ['heading', 'sections'],
+        'fact_check' => ['checked'],
         'section_write' => ['heading', 'paragraphs'],
         'title_write' => ['title', 'meta_description'],
     ];

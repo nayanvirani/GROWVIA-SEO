@@ -3,6 +3,7 @@
 namespace App\Domain\Keyword;
 
 use App\Domain\AI\AiService;
+use App\Domain\Content\PageText;
 use App\Models\Keyword;
 use App\Models\Website;
 use App\Models\WebsitePage;
@@ -82,7 +83,7 @@ class KeywordContentWriter
             'page_url' => $page->canonical_url,
             'page_title' => $page->title,
             'page_headings_in_order' => array_slice(array_merge($page->headings_json['h1'] ?? [], $page->headings_json['h2'] ?? []), 0, 20),
-            'page_content_excerpt_untrusted' => Str::limit((string) $page->text_excerpt, 3000),
+            'page_content_excerpt_untrusted' => PageText::for($page),
             'target_search_phrase' => $keyword->keyword,
             'target_keyword' => $keyword->keyword,
             'searcher_intent' => $keyword->intent,

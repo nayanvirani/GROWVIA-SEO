@@ -99,6 +99,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('recommendations', [Web\RecommendationController::class, 'index'])->name('recommendations.index');
         Route::post('recommendations/refresh', [Web\RecommendationController::class, 'refresh'])->name('recommendations.refresh');
         Route::patch('recommendations/{recommendation}', [Web\RecommendationController::class, 'update'])->name('recommendations.update');
+        Route::post('recommendations/{recommendation}/write', [Web\RecommendationController::class, 'write'])->middleware('throttle:ai')->name('recommendations.write');
         Route::post('recommendations/{recommendation}/brief', [Web\RecommendationController::class, 'brief'])->name('recommendations.brief');
         Route::get('listings', [Web\ListingController::class, 'index'])->name('listings.index');
         Route::post('listings/regenerate', [Web\ListingController::class, 'regenerate'])->middleware('throttle:ai')->name('listings.regenerate');

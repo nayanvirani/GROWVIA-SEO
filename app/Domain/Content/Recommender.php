@@ -47,6 +47,8 @@ class Recommender
             if (! $rec->exists) {
                 $created++;
             }
+            // Keep what the AI already wrote; only the suggestion itself is refreshed.
+            $r['proposal_json'] = array_merge(array_intersect_key($rec->proposal_json ?? [], ['ai' => 1, 'ai_model' => 1]), $r['proposal_json'] ?? []) ?: null;
             $rec->fill($r);
             if ($rec->status === 'resolved') {
                 $rec->status = 'open'; // came back
@@ -94,7 +96,7 @@ class Recommender
             foreach ($missing as $k) {
                 $this->add('add_section', $page, $k, "Add a section about \"{$k->keyword}\" to {$this->path($page)}",
                     "People search \"{$k->keyword}\" and this is the page that should answer it, but no heading on the page covers it. A short section (or FAQ answer) helps the page rank for this search too.",
-                    ['Add a heading (H2) about this topic to the page.', 'Write 2–4 short paragraphs or a FAQ answer under it, using only true facts about Growvia.'],
+                    ['Click "Write the content for me" below.', 'Check the facts, copy it, and paste it where the blue note says.', 'Save the page. The next crawl confirms it.'],
                     ['suggested_heading' => Str::ucfirst($k->keyword)]);
             }
         }
@@ -176,7 +178,7 @@ class Recommender
                 'page_url' => $rec->page?->canonical_url,
                 'current_title' => $rec->page?->title,
                 'current_headings' => $rec->page ? array_slice(array_merge($rec->page->headings_json['h1'] ?? [], $rec->page->headings_json['h2'] ?? []), 0, 15) : null,
-                'page_content_excerpt_untrusted' => $rec->page ? Str::limit((string) $rec->page->text_excerpt, 2500) : null,
+                'page_content_excerpt_untrusted' => $rec->page ? PageText::for($rec->page, 4000) : null,
                 'instructions' => 'Write ready-to-paste text for this website change using ONLY facts from the brand facts and page. '
                     .'Return JSON {"summary":"one sentence","title":"SEO title <= 60 chars or null","meta_description":"<= 155 chars or null",'
                     .'"heading":"H1/H2 text or null","outline":["section headings"],"faq":[{"question":"","answer":""}]}. '

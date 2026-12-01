@@ -14,7 +14,7 @@ use RuntimeException;
  */
 class OpenAiCompatibleProvider implements AiContentProvider
 {
-    private const LONG_TASKS = ['blog_draft', 'landing_page', 'content_brief', 'listing_pack'];
+    private const LONG_TASKS = ['sections_write', 'blog_draft', 'landing_page', 'content_brief', 'listing_pack'];
 
     /** @param array{name: string, base_url: string, api_key: ?string, model: ?string, max_output_tokens?: int} $config */
     public function __construct(private readonly array $config) {}

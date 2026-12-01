@@ -29,6 +29,13 @@ class MockAiProvider implements AiContentProvider
             'seed_topics' => $this->seedTopics($context),
             'listing_pack' => [],
             'page_update' => ['summary' => 'Apply the change described above.'],
+            'sections_write' => [
+                'heading' => Str::ucfirst($this->kw($context)), 'intro' => '[Offline demo text] Introduce '.$this->kw($context).'.',
+                'sections' => array_map(fn ($h) => ['heading' => $h, 'paragraphs' => ['[Offline demo text] Explain this for a store owner.'], 'bullets' => []],
+                    $context['planned_sections'] ?: ['About '.$this->kw($context)]),
+                'faq' => [], 'skipped' => [],
+            ],
+            'fact_check' => ['checked' => true, 'unsupported' => []],
             'section_write' => [
                 'heading' => Str::ucfirst($this->kw($context)),
                 'paragraphs' => ['[Offline demo text] Explain '.$this->kw($context).' in plain words for a store owner. [check]',

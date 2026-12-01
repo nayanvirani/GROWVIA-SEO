@@ -13,7 +13,7 @@ class Recommendation extends Model
 
     protected $guarded = ['id', 'workspace_id'];
 
-    protected $casts = ['steps_json' => 'array', 'proposal_json' => 'array', 'resolved_at' => 'datetime'];
+    protected $casts = ['steps_json' => 'array', 'proposal_json' => 'array', 'content_json' => 'array', 'resolved_at' => 'datetime'];
 
     public const TYPES = [
         'update_page' => 'Update a page',
