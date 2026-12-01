@@ -102,7 +102,7 @@ class KeywordContentWriter
 
         $result = $this->ai->run($website, 'section_write', $facts + [
             'section_goes' => $placement['text'],
-            'instructions' => 'Write ONE new section for this existing page that answers the search phrase for a store owner. '
+            'instructions' => 'Write ONE new section for this existing page that answers the search phrase for this website\'s customers. '
                 .'heading: H2 text (natural, includes the phrase or a close variant). paragraphs: 2-4 short paragraphs (40-80 words each), '
                 .'practical and specific, in the page\'s tone, mentioning how '.$website->name.' helps only where the page content supports it. '
                 .'bullets: optional 3-5 short list items. faq: one question and a 1-2 sentence answer. '

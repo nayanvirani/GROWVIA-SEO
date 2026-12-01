@@ -2,6 +2,7 @@
 
 namespace App\Domain\Content;
 
+use App\Domain\Crawl\CrawlSignature;
 use App\Models\WebsitePage;
 use App\Support\Security\SafeFetcher;
 use Illuminate\Support\Str;
@@ -14,7 +15,7 @@ final class PageText
 {
     public static function for(WebsitePage $page, int $limit = 5000): string
     {
-        $res = SafeFetcher::get($page->canonical_url);
+        $res = SafeFetcher::get($page->canonical_url, ownSiteHeaders: $page->website ? CrawlSignature::headers($page->website) : []);
         $text = $res['status'] === 200 && $res['html'] ? self::extract($res['html']) : '';
 
         return Str::limit(str_word_count($text) >= 40 ? $text : (string) $page->text_excerpt, $limit);

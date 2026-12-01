@@ -36,6 +36,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('settings', [Web\WebsiteController::class, 'edit'])->name('websites.settings');
         Route::patch('settings', [Web\WebsiteController::class, 'update'])->name('websites.update');
         Route::delete('/', [Web\WebsiteController::class, 'destroy'])->name('websites.destroy');
+        Route::put('crawl-access', [Web\WebsiteController::class, 'saveCrawlAccess'])->middleware('throttle:crawl')->name('websites.crawl-access.save');
+        Route::delete('crawl-access', [Web\WebsiteController::class, 'removeCrawlAccess'])->name('websites.crawl-access.remove');
         Route::post('verification', [Web\WebsiteController::class, 'startVerification'])->name('websites.verification.start');
         Route::post('verification/check', [Web\WebsiteController::class, 'checkVerification'])->name('websites.verification.check');
 

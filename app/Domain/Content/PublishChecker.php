@@ -2,6 +2,7 @@
 
 namespace App\Domain\Content;
 
+use App\Domain\Crawl\CrawlSignature;
 use App\Domain\Keyword\SiteProfile;
 use App\Models\ContentDraft;
 use App\Models\PageKeywordTarget;
@@ -40,7 +41,7 @@ class PublishChecker
             throw ValidationException::withMessages(['url' => "The post must be on {$website->normalized_host}."]);
         }
 
-        $res = SafeFetcher::get($url);
+        $res = SafeFetcher::get($url, ownSiteHeaders: CrawlSignature::headers($website));
         $checks = [];
         $add = function (string $key, string $state, string $label, ?string $detail = null) use (&$checks) {
             $checks[] = compact('key', 'state', 'label', 'detail');
@@ -255,7 +256,7 @@ class PublishChecker
                 $fetched++;
                 $status = SafeFetcher::get($link)['status'];
             }
-            if ($status !== null && $status >= 400) {
+            if ($status !== null && $status >= 400 && $status !== 429) {
                 $broken[] = $link;
             }
         }

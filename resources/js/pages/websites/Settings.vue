@@ -16,6 +16,7 @@ import { computed, ref } from 'vue';
 const props = defineProps<{
     website: any;
     settings: Record<string, any>;
+    crawlAccess: { expires_at: string; expired: boolean } | null;
     verification: { verified_at: string | null; meta_name: string };
 }>();
 const page = usePage<SharedData>();
@@ -43,6 +44,9 @@ const save = () =>
     form
         .transform((d) => ({ ...d, target_country: d.target_country || null }))
         .patch(route('websites.update', props.website.id), { preserveScroll: true });
+const access = useForm({ signature_input: '', signature: '' });
+const saveAccess = () => access.put(route('websites.crawl-access.save', props.website.id), { preserveScroll: true, onSuccess: () => access.reset() });
+const removeAccess = () => router.delete(route('websites.crawl-access.remove', props.website.id), { preserveScroll: true });
 const startVerify = () => router.post(route('websites.verification.start', props.website.id), {}, { preserveScroll: true });
 const checkVerify = () => router.post(route('websites.verification.check', props.website.id), { token: token.value }, { preserveScroll: true });
 const confirmDelete = ref('');
@@ -117,6 +121,46 @@ const destroy = () => router.delete(route('websites.destroy', props.website.id))
             </Panel>
             <div class="lg:col-span-2"><Button :disabled="form.processing">Save settings</Button></div>
         </form>
+
+        <Panel
+            title="Shopify crawler access"
+            description="Only for Shopify stores that show error 429. It tells Shopify this crawler is yours, so it is not blocked."
+        >
+            <p v-if="crawlAccess" class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+                <span :class="crawlAccess.expired ? 'text-red-700' : 'text-emerald-700'"
+                    >{{ crawlAccess.expired ? 'Expired' : 'Active until' }} {{ datetime(crawlAccess.expires_at) }}</span
+                >
+                <Button size="sm" variant="ghost" @click="removeAccess">Remove</Button>
+            </p>
+            <ol class="mb-3 list-decimal space-y-1 pl-5 text-sm">
+                <li>
+                    Open
+                    <a
+                        href="https://admin.shopify.com/online_store/preferences"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-primary underline"
+                        >Shopify admin → Online Store → Preferences</a
+                    >
+                    for this store.
+                </li>
+                <li>Under <b>Crawler access</b>, click <b>Create signature</b>.</li>
+                <li>
+                    Name: <b>Growvia SEO</b>. Domain: <b>{{ website.base_url.replace(/^https?:\/\//, '').replace(/\/$/, '') }}</b
+                    >. Valid for: <b>3 months</b>. Click <b>Create</b>.
+                </li>
+                <li>Copy the two values into the boxes below and save. The crawl starts by itself.</li>
+            </ol>
+            <form class="grid max-w-3xl gap-2" @submit.prevent="saveAccess">
+                <Label>Signature-Input</Label>
+                <Input v-model="access.signature_input" placeholder="sig1=(...);created=...;expires=..." autocomplete="off" required />
+                <InputError :message="access.errors.signature_input" />
+                <Label>Signature</Label>
+                <Input v-model="access.signature" type="password" placeholder="sig1=:...:" autocomplete="off" required />
+                <InputError :message="access.errors.signature" />
+                <div><Button :disabled="access.processing">Save and read my website</Button></div>
+            </form>
+        </Panel>
 
         <Panel title="Ownership verification (optional)" description="Proves control of the domain with a meta tag on the homepage.">
             <p class="mb-3 text-sm">

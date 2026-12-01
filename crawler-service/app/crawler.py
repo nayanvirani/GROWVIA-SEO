@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import time
-import urllib.robotparser
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 
 from .extractors import extract, sitemap_locs
+from .robots import RobotsRules
 from .safety import Resolver, UnsafeUrlError, default_resolver, normalize_url, site_host, validate_url
 
 MAX_BODY_BYTES = 5 * 1024 * 1024
@@ -20,6 +22,10 @@ MAX_SITEMAP_BYTES = 10 * 1024 * 1024
 MAX_REDIRECTS = 5
 MIN_DELAY = 1.0
 MAX_CRAWL_DELAY = 10.0
+# When the site says "too many requests": wait, go slower, and give up politely if it keeps refusing.
+BACKOFF_SECONDS = (15, 30, 60, 120)
+MAX_RETRY_AFTER = 180.0
+SPEED_UP_AFTER = 25
 TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 SKIP_EXTENSIONS = (
     ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico", ".pdf", ".zip", ".gz", ".mp4", ".mp3",
@@ -36,6 +42,8 @@ class CrawlConfig:
     respect_robots: bool = True
     user_agent: str = "GrowviaSEOBot/1.0"
     exclusion_paths: list[str] = field(default_factory=list)
+    # Owner-issued signature (Shopify Web Bot Auth); sent to this site over https only.
+    site_headers: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass
@@ -78,6 +86,10 @@ class TooLarge(Exception):
     pass
 
 
+class RateLimited(Exception):
+    """The site kept refusing after every wait: stop, and never report its pages as broken."""
+
+
 class Crawler:
     def __init__(self, config: CrawlConfig, state: CrawlState, transport: httpx.AsyncBaseTransport | None = None,
                  resolver: Resolver = default_resolver, sleep=asyncio.sleep):
@@ -88,7 +100,10 @@ class Crawler:
         self.host = site_host(config.allowed_host)
         self.delay = MIN_DELAY
         self._last_request = 0.0
-        self.robots: urllib.robotparser.RobotFileParser | None = None
+        self._floor = MIN_DELAY
+        self._ok_streak = 0
+        self.robots: RobotsRules | None = None
+        self.robots_blocked = False
         self.client = httpx.AsyncClient(
             transport=transport, follow_redirects=False, timeout=TIMEOUT,
             headers={"User-Agent": config.user_agent, "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"},
@@ -107,13 +122,47 @@ class Crawler:
             await self.sleep(wait)
         self._last_request = time.monotonic()
 
+    @staticmethod
+    def _retry_after(headers: dict) -> float | None:
+        value = (headers.get("retry-after") or "").strip()
+        if not value:
+            return None
+        try:
+            return max(0.0, float(value))
+        except ValueError:
+            pass
+        try:
+            when = parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
+
     async def fetch(self, url: str, max_bytes: int = MAX_BODY_BYTES) -> FetchResult:
+        for pause in (*BACKOFF_SECONDS, None):
+            res = await self._fetch_once(url, max_bytes)
+            asked = self._retry_after(res.headers)
+            if res.status_code != 429 and not (res.status_code == 503 and asked is not None):
+                self._ok_streak += 1
+                if self._ok_streak % SPEED_UP_AFTER == 0:
+                    self.delay = max(self._floor, self.delay * 0.8)
+                return res
+            self._ok_streak = 0
+            self.delay = min(MAX_CRAWL_DELAY, self.delay * 2)
+            if pause is None or (asked or 0) > MAX_RETRY_AFTER:
+                break
+            await self.sleep(max(pause, asked or 0))
+        raise RateLimited(f"{self.host} is limiting automated visits (HTTP {res.status_code})")
+
+    async def _fetch_once(self, url: str, max_bytes: int = MAX_BODY_BYTES) -> FetchResult:
         chain: list[dict] = []
         current = url
         for _ in range(MAX_REDIRECTS + 1):
             current = validate_url(current, self.resolver)  # re-checked on every hop
             await self._throttle()
-            async with self.client.stream("GET", current) as resp:
+            headers = self.cfg.site_headers if current.startswith("https://") and self.same_site(current) else {}
+            async with self.client.stream("GET", current, headers=headers) as resp:
                 if resp.is_redirect and "location" in resp.headers:
                     nxt = normalize_url(resp.headers["location"], current)
                     chain.append({"url": current, "status": resp.status_code})
@@ -133,32 +182,29 @@ class Crawler:
         return FetchResult(url, current, None, {}, b"", chain, f"More than {MAX_REDIRECTS} redirects")
 
     async def load_robots(self, origin: str) -> None:
-        rp = urllib.robotparser.RobotFileParser()
+        rules = RobotsRules()
         try:
             res = await self.fetch(origin + "/robots.txt", max_bytes=512 * 1024)
             code = res.status_code or 0
-            if code >= 500 or code == 429:
-                rp.disallow_all = True  # server error: treat as temporary full disallow
+            if code >= 500:
+                self.robots_blocked = True  # server error: treat as temporary full disallow
                 self.state.errors.append({"url": res.final_url, "error": f"robots.txt returned {code}; crawl paused"})
-            elif code >= 400:
-                rp.allow_all = True
-            else:
-                rp.parse(res.body.decode("utf-8", "replace").splitlines())
+            elif code < 400:
+                rules = RobotsRules(res.body.decode("utf-8", "replace"), self.cfg.user_agent)
         except (httpx.HTTPError, UnsafeUrlError, TooLarge) as exc:
-            rp.allow_all = True
             self.state.errors.append({"url": origin + "/robots.txt", "error": str(exc)})
-        self.robots = rp
-        crawl_delay = rp.crawl_delay(self.cfg.user_agent) if not (rp.allow_all or rp.disallow_all) else None
-        if crawl_delay:
-            self.delay = min(max(float(crawl_delay), MIN_DELAY), MAX_CRAWL_DELAY)
+        self.robots = rules
+        if rules.crawl_delay:
+            self._floor = min(max(rules.crawl_delay, MIN_DELAY), MAX_CRAWL_DELAY)
+            self.delay = max(self.delay, self._floor)
 
     def allowed_by_robots(self, url: str) -> bool:
         if not self.cfg.respect_robots or self.robots is None:
             return True
-        return self.robots.can_fetch(self.cfg.user_agent, url)
+        return self.robots.allows(url)
 
     async def discover_sitemaps(self, origin: str) -> list[str]:
-        candidates = list(self.robots.site_maps() or []) if self.robots and not self.robots.disallow_all else []
+        candidates = list(self.robots.sitemaps) if self.robots else []
         if not candidates:
             candidates = [origin + "/sitemap.xml"]
         found_pages: list[str] = []
@@ -214,7 +260,7 @@ class Crawler:
             origin = f"{parts.scheme}://{parts.netloc}"
             if self.cfg.respect_robots:
                 await self.load_robots(origin)
-                if self.robots and self.robots.disallow_all:
+                if self.robots_blocked:
                     self.state.status = "failed"
                     return
 
@@ -239,6 +285,10 @@ class Crawler:
                 except UnsafeUrlError as exc:
                     self.state.errors.append({"url": url, "error": f"blocked: {exc}"})
                     continue
+                except RateLimited as exc:
+                    queue.appendleft((url, depth))
+                    self.state.errors.append({"url": url, "error": f"{exc}; stopped after {crawled} pages, the rest is read next time"})
+                    break
                 except (httpx.HTTPError, TooLarge) as exc:
                     self.state.add_page({"url": url, "status_code": None, "depth": depth, "error": str(exc) or exc.__class__.__name__, "links": []})
                     crawled += 1
@@ -261,6 +311,9 @@ class Crawler:
 
             self.state.pages_found = len(seen)
             self.state.status = "partial" if queue else "completed"
+        except RateLimited as exc:
+            self.state.errors.append({"url": self.cfg.start_url, "error": f"{exc}; nothing was read, try again later"})
+            self.state.status = "failed"
         except UnsafeUrlError as exc:
             self.state.errors.append({"url": self.cfg.start_url, "error": f"blocked: {exc}"})
             self.state.status = "failed"

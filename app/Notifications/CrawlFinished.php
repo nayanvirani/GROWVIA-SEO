@@ -27,7 +27,7 @@ class CrawlFinished extends Notification
             'website_id' => $r->website_id,
             'title' => $r->status === 'failed' ? "Crawl failed for {$r->website->name}" : "Crawl {$r->status} for {$r->website->name}",
             'body' => $r->status === 'failed'
-                ? ($r->error_summary['message'] ?? 'See crawl history for details.')
+                ? ($r->error_summary['message'] ?? $r->error_summary[0]['error'] ?? 'See crawl history for details.')
                 : "{$r->pages_crawled} pages crawled, {$r->issues_found} open issues.",
             'url' => route('audit.index', $r->website_id, false),
         ];

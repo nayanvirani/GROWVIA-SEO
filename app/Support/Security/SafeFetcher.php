@@ -15,8 +15,9 @@ final class SafeFetcher
     public const MAX_BYTES = 2 * 1024 * 1024;
 
     /** @return array{status: ?int, final_url: string, html: ?string, error: ?string} */
-    public static function get(string $url, int $maxRedirects = 3, bool $respectRobots = true): array
+    public static function get(string $url, int $maxRedirects = 3, bool $respectRobots = true, array $ownSiteHeaders = []): array
     {
+        $ownHost = parse_url($url, PHP_URL_HOST); // extra headers never follow a redirect to another host
         for ($hop = 0; $hop <= $maxRedirects; $hop++) {
             if (! HostGuard::isAllowedUrl($url, resolve: ! app()->runningUnitTests())) {
                 return ['status' => null, 'final_url' => $url, 'html' => null, 'body' => null, 'error' => 'Blocked: not a public website'];
@@ -27,6 +28,7 @@ final class SafeFetcher
             try {
                 $response = Http::timeout(15)->connectTimeout(8)
                     ->withUserAgent(config('seo.crawler.user_agent'))
+                    ->withHeaders(parse_url($url, PHP_URL_HOST) === $ownHost && str_starts_with($url, 'https://') ? $ownSiteHeaders : [])
                     ->withOptions(['allow_redirects' => false, 'on_headers' => function ($r) {
                         if ((int) $r->getHeaderLine('Content-Length') > self::MAX_BYTES) {
                             throw new \RuntimeException('Page too large');

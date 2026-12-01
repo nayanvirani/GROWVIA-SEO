@@ -38,7 +38,7 @@ class RecommendationWriter
             'planned_sections' => array_slice($proposal['ai']['outline'] ?? [], 0, 6),
             'instructions' => 'Write the new content to add to this existing page. heading: one natural H2. intro: 1-2 sentences. '
                 .'sections: one entry per planned section, in order, each with a heading, 1-2 paragraphs (40-80 words each) and optionally 3-5 bullets. '
-                .'faq: 2-3 questions with 1-2 sentence answers. Plain, specific language for a store owner; do not repeat what the page already says word for word. '
+                .'faq: 2-3 questions with 1-2 sentence answers. Plain, specific language for this website\'s customers; do not repeat what the page already says word for word. '
 
                 .'If the search phrase asks for code but the page describes an app that needs none, explain how to do it with the app\'s real steps. '
                 .'Put steps in bullets, one step per bullet, without numbers. The product is called '.$website->name.'; its features are parts of it, not separate apps. '

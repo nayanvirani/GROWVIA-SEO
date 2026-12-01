@@ -87,6 +87,9 @@ Browser (Vue/Inertia) ──> Laravel web + /api/v1 ──> MySQL
 3. `PollCrawl` pulls page batches, upserts `website_pages` / `page_links`, and runs the audit engine when the crawl finishes.
 4. Issues are resolved only when their page was re-checked by a successful crawl; failed crawls never resolve issues.
 
+Crawling waits and slows down on HTTP 429 and never reports such pages as broken. Shopify limits unknown crawlers; the owner can add
+a Shopify "Crawler access" signature in Website Settings (encrypted, sent only to that website).
+
 ### Providers
 
 Choose providers in the app under **AI & data providers** (owners/admins). Keys are stored encrypted

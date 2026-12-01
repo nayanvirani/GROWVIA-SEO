@@ -18,6 +18,9 @@ class PageIngestor
         $count = 0;
 
         foreach ($pages as $p) {
+            if (($p['status_code'] ?? null) === 429) {
+                continue; // "slow down" says nothing about the page: keep what we knew
+            }
             try {
                 $url = Url::normalize($p['url']);
             } catch (\InvalidArgumentException) {

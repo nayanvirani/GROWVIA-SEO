@@ -49,6 +49,9 @@ class AuditEngine
 
     private function pageRules(WebsitePage $page, string $host, array $cfg): void
     {
+        if ($page->status_code === 429) {
+            return; // the site asked the crawler to slow down; the page itself is not broken
+        }
         if ($page->status_code >= 400 || ($page->status_code === null && $page->fetch_error)) {
             $this->add('http_error', $page, ['status_code' => $page->status_code, 'error' => $page->fetch_error]);
 
@@ -191,7 +194,7 @@ class AuditEngine
                         if (! $target) {
                             continue;
                         }
-                        if ($target->status_code >= 400) {
+                        if ($target->status_code >= 400 && $target->status_code !== 429) {
                             $this->add('broken_internal_link', $source, [
                                 'target_url' => $link->target_url, 'status_code' => $target->status_code, 'anchor_text' => $link->anchor_text,
                             ], $link->target_url_hash);

@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import store
 from .crawler import CrawlConfig, Crawler, CrawlState
@@ -52,6 +52,17 @@ class CrawlRequest(BaseModel):
     respect_robots: bool = True
     user_agent: str = Field("GrowviaSEOBot/1.0", max_length=200)
     exclusion_paths: list[str] = Field(default_factory=list, max_length=100)
+    site_headers: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("site_headers")
+    @classmethod
+    def only_signature_headers(cls, value: dict[str, str]) -> dict[str, str]:
+        for name, text in value.items():
+            if name not in {"Signature-Input", "Signature", "Signature-Agent"}:
+                raise ValueError("Header not allowed")
+            if len(text) > 2000 or not text.isascii() or not text.isprintable():
+                raise ValueError("Invalid header value")
+        return value
 
 
 def _cleanup() -> None:
@@ -89,6 +100,7 @@ async def start_crawl(req: CrawlRequest) -> dict:
     crawler = Crawler(CrawlConfig(
         start_url=start, allowed_host=host, max_pages=req.max_pages, max_depth=req.max_depth,
         respect_robots=req.respect_robots, user_agent=req.user_agent, exclusion_paths=req.exclusion_paths,
+        site_headers=req.site_headers,
     ), state)
     asyncio.get_running_loop().create_task(_run(crawler))
     return {"crawl_id": crawl_id, "status": "accepted"}

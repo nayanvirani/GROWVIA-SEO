@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Domain\Crawl\CrawlerClient;
+use App\Domain\Crawl\CrawlSignature;
 use App\Models\CrawlRun;
 use App\Notifications\CrawlFinished;
 use App\Support\Notifier;
@@ -48,6 +49,7 @@ class StartCrawl implements ShouldQueue
             'respect_robots' => true,
             'exclusion_paths' => $website->setting('exclusion_paths') ?? [],
             'user_agent' => config('seo.crawler.user_agent'),
+            'site_headers' => (object) CrawlSignature::headers($website),
         ]);
 
         $run->update(['status' => 'running', 'crawler_job_id' => $crawlId, 'started_at' => now()]);

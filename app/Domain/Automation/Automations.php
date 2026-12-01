@@ -21,6 +21,7 @@ use App\Support\Notifier;
 use App\Support\Security\HostGuard;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 
 /** The concrete tasks behind each automation (guide section 18, plus autopilot). */
@@ -143,9 +144,14 @@ class Automations
             if (! $url || ! HostGuard::isAllowedUrl($url)) {
                 continue;
             }
-            $checked++;
+            if ($checked++ > 0) {
+                Sleep::for(2)->seconds(); // one request at a time, like the crawler
+            }
             $status = rescue(fn () => Http::timeout(15)->withUserAgent(config('seo.crawler.user_agent'))
                 ->withOptions(['allow_redirects' => ['max' => 5]])->head($url)->status(), null, false);
+            if ($status === 429) {
+                break; // the site asks to slow down; continue tomorrow
+            }
             if ($status && $status < 400) {
                 // Do not resolve here; the next full crawl confirms it. Avoids repeated alerts.
                 $issue->update(['evidence_json' => $issue->evidence_json + ['recheck_status' => $status, 'rechecked_at' => now()->toIso8601String()]]);

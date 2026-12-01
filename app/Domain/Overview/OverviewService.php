@@ -3,6 +3,7 @@
 namespace App\Domain\Overview;
 
 use App\Domain\Audit\AuditRules;
+use App\Domain\Crawl\CrawlSignature;
 use App\Domain\Settings\ProviderSettings;
 use App\Models\ActivityLog;
 use App\Models\OutreachDraft;
@@ -93,6 +94,12 @@ class OverviewService
         }
         if (! $latest) {
             $add('Run autopilot for the first time', 'It reads your site, finds problems, researches keywords and finds link opportunities.', 'websites.show', 'high');
+        }
+        $expires = CrawlSignature::expiresAt($w);
+        if ($latest && str_contains(json_encode($latest->error_summary ?? []), 'limiting automated visits')) {
+            $add('Allow this app to read your website', 'Your store refuses automated visitors (error 429), so most pages could not be checked. Your pages are fine. For a Shopify store, create a crawler signature: the steps are in Website Settings.', 'websites.settings', 'high');
+        } elseif ($expires && $expires->lt(now()->addDays(7))) {
+            $add('Renew your Shopify crawler signature', 'It '.($expires->isPast() ? 'expired' : 'expires soon').', and crawling stops working without it. Takes 2 minutes.', 'websites.settings', 'high');
         }
         if ($high = $w->issues()->where('status', 'open')->where('severity', 'high')->count()) {
             $add("Fix {$high} important website problem(s)", 'These can stop pages from appearing in Google. Each one explains exactly what to change.', 'audit.index', 'high');

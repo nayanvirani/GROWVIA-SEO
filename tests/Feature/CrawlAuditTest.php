@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Audit\AuditEngine;
+use App\Domain\Crawl\PageIngestor;
 use App\Models\CrawlRun;
 use App\Models\SeoIssue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -134,5 +136,19 @@ class CrawlAuditTest extends TestCase
         $this->assertNotNull($issue);
         $this->assertSame(['OAI-SearchBot'], $issue->evidence_json['blocked_search_bots']);
         $this->assertSame('low', $issue->severity);
+    }
+
+    public function test_429_never_marks_pages_or_links_as_broken_and_keeps_known_data()
+    {
+        [$user, $website] = $this->userWithWebsite();
+        $run = $website->crawlRuns()->create(['status' => 'running', 'trigger' => 'manual', 'max_pages' => 10, 'max_depth' => 2]);
+        $ingestor = app(PageIngestor::class);
+        $ingestor->ingest($run, [$this->crawledPage('/', ['links' => [['url' => 'https://site.test/a', 'anchor' => 'A']]]), $this->crawledPage('/a')]);
+        $this->assertSame(0, $ingestor->ingest($run, [$this->crawledPage('/a', ['status_code' => 429, 'title' => null])]));
+        $page = $website->pages()->where('canonical_url', 'https://site.test/a')->first();
+        $this->assertSame(200, $page->status_code);
+        $page->update(['status_code' => 429]); // saved by an older version
+        app(AuditEngine::class)->run($run);
+        $this->assertSame(0, $website->issues()->whereIn('rule_key', ['http_error', 'broken_internal_link'])->count());
     }
 }
